@@ -1,0 +1,6 @@
+{
+  "name": "Gakuran Character Study",
+  "description": "Interactive low-poly 3D character viewer featuring a PS2-inspired Japanese schoolboy in a dark navy gakuran uniform, with articulated poses, shading modes, and GLB export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

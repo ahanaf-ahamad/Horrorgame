@@ -1,0 +1,10 @@
+{
+  "name": "Closed: 23:47 — Aoba Plaza",
+  "short_name": "Closed 23:47",
+  "description": "A PS1-style Japanese late-shift shopping mall first-person 3D horror game.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#090b0f",
+  "theme_color": "#090b0f"
+}
