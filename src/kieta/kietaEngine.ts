@@ -59,6 +59,7 @@ export class KietaEngine {
   private cockpit: ReturnType<typeof buildDrivingCockpit>;
 
   private isSoftwareGl = false;
+  private resizeObserver: ResizeObserver | null = null;
   private rafId = 0;
   private lastTs = 0;
   private elapsed = 0;
@@ -166,36 +167,39 @@ export class KietaEngine {
     this.camera = new THREE.PerspectiveCamera(68, w / h, 0.08, 130);
     this.scene.add(this.camera);
 
-    // Subtle cool northern-Japan moonlight & dark ground bounce
-    const hemi = new THREE.HemisphereLight(0x526478, 0x1d1c18, 0.95);
-    this.scene.add(hemi);
+    // Subtle cool northern-Japan moonlight & dark ground bounce + crisp rim directional light
+    const hemi = new THREE.HemisphereLight(0x56687d, 0x1c1b18, 0.98);
+    const moon = new THREE.DirectionalLight(0x7c93ad, 0.72);
+    moon.position.set(16, 28, -14);
+    this.scene.add(hemi, moon);
 
     // Detective Flashlight attached to camera
-    this.flashlight = new THREE.SpotLight(0xfff1dc, 12.5, 24, Math.PI / 5.4, 0.55, 1.35);
+    this.flashlight = new THREE.SpotLight(0xfff1dc, 13.0, 25, Math.PI / 5.4, 0.52, 1.32);
     this.flashlight.position.set(0.18, -0.14, 0.05);
     this.flashlight.target.position.set(0, -0.05, -6);
     this.camera.add(this.flashlight);
     this.camera.add(this.flashlight.target);
 
-    // Vehicle Headlights for driving sequence
-    this.headlights = [-0.55, 0.55].map((hx) => {
-      const hl = new THREE.SpotLight(0xfff0cc, 18.0, 52, Math.PI / 4.2, 0.45, 1.15);
-      hl.position.set(hx, -0.42, -0.6);
-      hl.target.position.set(hx * 0.4, -0.75, -18);
+    // Vehicle Headlights aligned to RHD car nose (car center sits at x = -0.32 relative to driver eye)
+    this.headlights = [-0.9, 0.26].map((hx) => {
+      const hl = new THREE.SpotLight(0xfff0cc, 22.0, 56, Math.PI / 4.2, 0.48, 1.1);
+      hl.position.set(hx, -0.68, -1.6);
+      hl.target.position.set(hx * 0.45, -1.15, -22);
       hl.visible = false;
       this.camera.add(hl);
       this.camera.add(hl.target);
       return hl;
     });
 
-    // Cockpit attached to camera (hidden unless driving)
-    this.cockpit = buildDrivingCockpit();
+    // Textures MUST initialize before cockpit & world
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    this.textures = createKietaTextures(maxAniso);
+
+    // Cockpit attached squarely to driver eye camera (hidden unless driving)
+    this.cockpit = buildDrivingCockpit(this.textures);
     this.cockpit.group.visible = false;
     this.camera.add(this.cockpit.group);
 
-    // Textures & Mizunose World
-    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    this.textures = createKietaTextures(maxAniso);
     this.world = createKietaWorld(this.scene, this.textures);
 
     this.applySettings(this.settings);
@@ -239,9 +243,9 @@ export class KietaEngine {
       {
         id: 'police_case_file',
         location: 'police',
-        x: -0.35,
+        x: -0.36,
         y: 0.85,
-        z: -1.65,
+        z: -1.72,
         radius: 2.3,
         verb: 'EXAMINE',
         label: '2008 Case File',
@@ -253,10 +257,10 @@ export class KietaEngine {
       {
         id: 'police_map',
         location: 'police',
-        x: -0.35,
-        y: 1.68,
-        z: -3.9,
-        radius: 2.5,
+        x: -0.38,
+        y: 1.7,
+        z: -4.14,
+        radius: 2.6,
         verb: 'EXAMINE',
         label: 'Mizunose Line Map & Schedule',
         onInteract: () => {
@@ -267,9 +271,9 @@ export class KietaEngine {
       {
         id: 'police_cassette',
         location: 'police',
-        x: 3.3,
+        x: 3.45,
         y: 0.85,
-        z: -1.5,
+        z: -1.6,
         radius: 2.3,
         verb: 'PLAY RECORDING',
         label: 'Restored Cassette (Oct 17, 2026)',
@@ -285,12 +289,12 @@ export class KietaEngine {
         location: 'police',
         x: 0,
         y: 1.2,
-        z: 3.8,
+        z: 4.0,
         radius: 2.1,
         verb: 'ENTER',
         label: 'Leave Police Station',
         onInteract: () => {
-          this.showSubtitle('Use the Travel button to visit another location in Mizunose.');
+          this.showSubtitle('Use the Travel button at top-right to visit another location in Mizunose.');
           this.audio.playDoorLatch();
         },
       },
@@ -936,10 +940,25 @@ export class KietaEngine {
   // ==================== EVENTS ====================
 
   private onResize = () => this.resize();
+  private onBlur = () => {
+    this.keys.clear();
+    this.moveJoyX = 0;
+    this.moveJoyY = 0;
+    this.driveSteerInput = 0;
+    this.driveThrottleInput = 0;
+    this.isDraggingLook = false;
+    this.activeLookPointerId = null;
+  };
   private resize(): void {
-    const w = Math.max(320, this.container.clientWidth);
-    const h = Math.max(200, this.container.clientHeight);
-    this.camera.aspect = w / h;
+    const vw = window.visualViewport?.width || this.container.clientWidth || window.innerWidth;
+    const vh = window.visualViewport?.height || this.container.clientHeight || window.innerHeight;
+    const w = Math.max(320, Math.round(vw));
+    const h = Math.max(200, Math.round(vh));
+    const aspect = w / h;
+    // Responsive horizontal-friendly FOV so narrow & ultrawide landscape screens never stretch or crop the steering wheel
+    const baseFov = this.phase === 'driving' ? 64 : 68;
+    this.camera.fov = aspect < 1.45 ? Math.min(82, baseFov + (1.45 - aspect) * 28) : baseFov;
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
@@ -1012,6 +1031,14 @@ export class KietaEngine {
 
   private bindEvents(): void {
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('orientationchange', this.onResize);
+    window.addEventListener('blur', this.onBlur);
+    window.visualViewport?.addEventListener('resize', this.onResize);
+    document.addEventListener('fullscreenchange', this.onResize);
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => this.resize());
+      this.resizeObserver.observe(this.container);
+    }
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     document.addEventListener('visibilitychange', this.onVisibility);
@@ -1147,10 +1174,11 @@ export class KietaEngine {
     this.driveX = Math.max(roadCx - 2.35, Math.min(roadCx + 2.35, this.driveX));
 
     this.driveYaw += (autoYaw + steer * 0.16 - this.driveYaw) * dt * 4.5;
-    this.camera.position.set(this.driveX + 0.22, 1.32 + Math.sin(this.elapsed * 14) * 0.008, this.driveZ);
+    this.camera.position.set(this.driveX + 0.22, 1.32 + Math.sin(this.elapsed * 14) * 0.008 + Math.sin(this.elapsed * 3.8) * 0.006, this.driveZ);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.y = this.driveYaw;
-    this.camera.rotation.x = -0.02;
+    this.camera.rotation.x = -0.02 + Math.sin(this.elapsed * 9.5) * 0.003;
+    this.camera.rotation.z = THREE.MathUtils.lerp(this.camera.rotation.z, -steer * 0.028, dt * 6);
 
     // Rotating steering wheel & animated wipers
     this.cockpit.steeringWheel.rotation.z = steer * 0.72 + (autoYaw * 0.45);
@@ -1164,6 +1192,7 @@ export class KietaEngine {
       this.lastWiperSide = sweep >= 0 ? 1 : -1;
     }
     this.audio.setAmbience('driving', this.driveSpeed / 16);
+    this.textures.updateLiveGauge(this.driveSpeed * 4.2);
 
     if (this.driveZ <= -224) {
       this.enterPlayingLocation('police', false);
@@ -1220,11 +1249,19 @@ export class KietaEngine {
       }
     }
 
-    const bob = len > 0.05 ? Math.sin(this.bobPhase) * 0.035 : 0;
-    this.camera.position.set(this.playerX, 1.64 + bob, this.playerZ);
+    const bob = len > 0.05 ? Math.sin(this.bobPhase) * 0.036 : Math.sin(this.elapsed * 1.45) * 0.008;
+    const sideSway = len > 0.05 ? Math.cos(this.bobPhase * 0.5) * 0.014 : 0;
+    this.camera.position.set(this.playerX + sideSway, 1.64 + bob, this.playerZ);
     this.camera.rotation.order = 'YXZ';
     this.camera.rotation.y = this.yaw;
     this.camera.rotation.x = this.pitch;
+    this.camera.rotation.z = THREE.MathUtils.lerp(this.camera.rotation.z, 0, dt * 8);
+    // Natural handheld flashlight sway
+    this.flashlight.target.position.set(
+      Math.sin(this.elapsed * 1.9) * 0.18 + sideSway * 3.5,
+      -0.06 + Math.cos(this.elapsed * 1.3) * 0.12 + bob * 2.2,
+      -6
+    );
 
     // Nearest contextual interactable within reach
     let best: InteractableDef | null = null;
@@ -1291,7 +1328,13 @@ export class KietaEngine {
   public dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('orientationchange', this.onResize);
+    window.removeEventListener('blur', this.onBlur);
+    window.visualViewport?.removeEventListener('resize', this.onResize);
+    document.removeEventListener('fullscreenchange', this.onResize);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     document.removeEventListener('visibilitychange', this.onVisibility);

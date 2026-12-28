@@ -117,7 +117,7 @@ export function App() {
   const endingLines = snap.endingId === 'B' ? ENDING_B_LINES : ENDING_A_LINES;
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-[#070809] text-[#e6e2da]">
+    <div className="relative h-[100dvh] w-[100dvw] overflow-hidden bg-[#070809] text-[#e6e2da]">
       {/* Persistent WebGL Canvas */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 

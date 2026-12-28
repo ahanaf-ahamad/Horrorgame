@@ -42,7 +42,16 @@ export const DrivingHud: React.FC<{
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 text-[#e6e2da]">
+    <div
+      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 text-[#e6e2da]"
+      style={{
+        paddingLeft: 'max(16px, env(safe-area-inset-left))',
+        paddingRight: 'max(16px, env(safe-area-inset-right))',
+        paddingTop: 'max(12px, env(safe-area-inset-top))',
+        paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+      }}
+    >
+      <div className="kieta-windshield-rain pointer-events-none fixed inset-0 -z-10 opacity-75" />
       <div className="flex items-start justify-between">
         <div>
           <p className="font-mono text-[10px] tracking-[0.28em] text-[#8b2d26]">23:39 JST</p>
@@ -179,7 +188,15 @@ export const InvestigationHud: React.FC<{
   };
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 text-[#e6e2da]">
+    <div
+      className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-4 text-[#e6e2da]"
+      style={{
+        paddingLeft: 'max(16px, env(safe-area-inset-left))',
+        paddingRight: 'max(16px, env(safe-area-inset-right))',
+        paddingTop: 'max(12px, env(safe-area-inset-top))',
+        paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
+      }}
+    >
       {/* Minimal top strip */}
       <div className="flex items-start justify-between">
         <div>
@@ -509,35 +526,97 @@ export const DocumentViewer: React.FC<{
 }> = ({ doc, onClose }) => {
   const isCctv = doc.style === 'cctv';
   const isTape = doc.style === 'cassette';
+  const isDiary = doc.style === 'diary';
+  const isRegister = doc.style === 'register';
+  const isPhoto = doc.style === 'photo';
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#070809]/88 p-6 text-[#e6e2da]">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#050607]/90 p-6 text-[#e6e2da]">
       <div
-        className={`w-full max-w-lg border p-6 ${
+        className={`relative w-full max-w-xl overflow-hidden border p-6 shadow-2xl ${
           isCctv
-            ? 'border-[#3b6e5e] bg-[#0a1411] text-[#b8e5d3]'
+            ? 'border-[#3b6e5e] bg-[#08120f] text-[#b8e5d3]'
             : isTape
-            ? 'border-[#8b2d26]/70 bg-[#0d0c0e]'
-            : 'border-[#c8bea6]/35 bg-[#e6dfd1] text-[#1f1c18]'
+            ? 'border-[#8b2d26]/70 bg-[#0b0a0d] text-[#e6e2da]'
+            : 'border-[#b9af98]/45 bg-[#dfd7c6] text-[#1c1a16]'
         }`}
       >
-        <div className="mb-3 flex items-center justify-between border-b border-current/20 pb-2 font-mono text-[10px] tracking-[0.24em]">
-          <span>{doc.code}</span>
+        {isCctv && (
+          <div className="kieta-crt-lines pointer-events-none absolute inset-0 opacity-65" />
+        )}
+
+        <div className="relative z-10 mb-3 flex items-center justify-between border-b border-current/20 pb-2 font-mono text-[10px] tracking-[0.24em]">
+          <span className="flex items-center gap-2">
+            {isCctv && <span className="inline-block h-2 w-2 animate-pulse bg-[#b84238]" />}
+            {doc.code}
+          </span>
           <span>{doc.dateLabel ?? ''}</span>
         </div>
-        <h3 className="font-serif text-lg tracking-[0.06em]">{doc.title}</h3>
-        <div className="mt-4 space-y-2.5 font-mono text-xs leading-relaxed">
+
+        <h3 className="relative z-10 font-serif text-lg tracking-[0.06em]">{doc.title}</h3>
+
+        {isTape && (
+          <div className="relative z-10 mt-4 flex items-center justify-center gap-10 border border-[#e6e2da]/15 bg-[#070809] py-4">
+            <div className="kieta-reel-spin flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#e6e2da]/50">
+              <div className="h-3 w-3 rounded-full bg-[#8b2d26]" />
+            </div>
+            <div className="flex flex-col items-center font-mono text-[9px] tracking-[0.25em] text-[#8b2d26]">
+              <span>PLAYING SIDE A</span>
+              <div className="mt-1.5 h-1 w-24 bg-[#e6e2da]/15">
+                <div className="h-full w-2/3 animate-pulse bg-[#8b2d26]" />
+              </div>
+            </div>
+            <div className="kieta-reel-spin flex h-12 w-12 items-center justify-center rounded-full border-2 border-[#e6e2da]/50">
+              <div className="h-3 w-3 rounded-full bg-[#8b2d26]" />
+            </div>
+          </div>
+        )}
+
+        {isPhoto && (
+          <div className="relative z-10 mt-4 flex items-center justify-between border border-[#1c1a16]/30 bg-[#2a2c30] p-3 text-[#d6d2c8]">
+            <div className="flex h-20 w-16 flex-col items-center justify-center border border-[#d6d2c8]/30 bg-[#15171a] font-mono text-[9px] text-[#d6d2c8]/55">
+              <span>ARCHIVE</span>
+              <span>ID</span>
+            </div>
+            <div className="ml-4 flex-1 font-mono text-[10px] leading-relaxed text-[#d6d2c8]/85">
+              <p>OFFICIAL ATTACHMENT — MIZUNOSE PRECINCT</p>
+              <p className="mt-1 text-[#b85249]">MATCH STATUS: UNEXPLAINED</p>
+            </div>
+          </div>
+        )}
+
+        <div
+          className={`relative z-10 mt-4 space-y-2.5 font-mono text-xs leading-relaxed ${
+            isDiary ? 'border-l-2 border-[#8b2d26]/45 pl-4 italic' : ''
+          } ${isRegister ? 'border border-[#1c1a16]/25 bg-[#ece6d8] p-3' : ''}`}
+        >
           {doc.lines.map((line, idx) => (
-            <p key={idx}>{line}</p>
+            <p
+              key={idx}
+              className={
+                isRegister
+                  ? 'border-b border-[#1c1a16]/12 pb-1.5 last:border-b-0 last:pb-0'
+                  : ''
+              }
+            >
+              {line}
+            </p>
           ))}
         </div>
-        <div className="mt-6 flex justify-end">
+
+        {!isCctv && !isTape && (
+          <div className="pointer-events-none absolute right-5 bottom-12 rotate-[-10deg] border border-[#8b2d26]/55 px-2.5 py-0.5 font-mono text-[10px] tracking-[0.22em] text-[#8b2d26]/65">
+            {isRegister ? '2008 LEDGER' : 'CASE ARCHIVE'}
+          </div>
+        )}
+
+        <div className="relative z-10 mt-6 flex justify-end">
           <button
             type="button"
             onClick={onClose}
             className={`cursor-pointer border px-4 py-1.5 font-mono text-[10px] tracking-[0.24em] ${
               isCctv || isTape
                 ? 'border-[#e6e2da]/35 hover:border-[#8b2d26]'
-                : 'border-[#1f1c18]/40 hover:bg-[#1f1c18] hover:text-[#e6dfd1]'
+                : 'border-[#1f1c18]/45 hover:bg-[#1f1c18] hover:text-[#e6dfd1]'
             }`}
           >
             CLOSE [E]
