@@ -948,6 +948,7 @@ export function createKietaWorld(scene: THREE.Scene, tex: KietaTextures): KietaW
       tex.plasterWall, tex.ballast, tex.soil, tex.bark, tex.foliageCedar, tex.foliageBroad,
       tex.policeDoor, tex.policeSign, tex.stationSign, tex.officeSign, tex.clock1143,
       tex.cctvFeed, tex.documentTex, tex.shoji, tex.dashboardGauge, tex.fabricSeat,
+      tex.dashVinyl, tex.dashVinylBump, tex.handSkin, tex.jacketWool, tex.windshieldRain,
     ]);
     for (const grp of groups) {
       grp.traverse((obj) => {

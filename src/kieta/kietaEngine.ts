@@ -1180,17 +1180,20 @@ export class KietaEngine {
     this.camera.rotation.x = -0.02 + Math.sin(this.elapsed * 9.5) * 0.003;
     this.camera.rotation.z = THREE.MathUtils.lerp(this.camera.rotation.z, -steer * 0.028, dt * 6);
 
-    // Rotating steering wheel & animated wipers
+    // Rotating steering wheel, IK-linked driver arms & animated wipers with live 3D glass rain clearing
     this.cockpit.steeringWheel.rotation.z = steer * 0.72 + (autoYaw * 0.45);
+    this.cockpit.updateArmIK();
     this.wiperPhase += dt * 3.1;
     const sweep = Math.sin(this.wiperPhase);
-    const angle = -0.58 + (sweep + 1) * 0.5 * 1.18;
+    const sweepNorm = (sweep + 1) * 0.5;
+    const angle = -0.58 + sweepNorm * 1.18;
     this.cockpit.wiperLeft.rotation.z = angle;
     this.cockpit.wiperRight.rotation.z = angle * 0.96;
     if (sweep * this.lastWiperSide < 0 && Math.abs(sweep) < 0.2) {
       this.audio.playWiperSwish();
       this.lastWiperSide = sweep >= 0 ? 1 : -1;
     }
+    this.textures.updateWindshieldRain(dt, sweepNorm, sweepNorm);
     this.audio.setAmbience('driving', this.driveSpeed / 16);
     this.textures.updateLiveGauge(this.driveSpeed * 4.2);
 

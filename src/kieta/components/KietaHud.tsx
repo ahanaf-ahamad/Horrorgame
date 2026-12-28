@@ -51,7 +51,6 @@ export const DrivingHud: React.FC<{
         paddingBottom: 'max(12px, env(safe-area-inset-bottom))',
       }}
     >
-      <div className="kieta-windshield-rain pointer-events-none fixed inset-0 -z-10 opacity-75" />
       <div className="flex items-start justify-between">
         <div>
           <p className="font-mono text-[10px] tracking-[0.28em] text-[#8b2d26]">23:39 JST</p>

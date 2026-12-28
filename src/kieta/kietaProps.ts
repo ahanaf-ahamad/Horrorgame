@@ -461,221 +461,488 @@ export function buildPoliceCarExterior(tex: KietaTextures): THREE.Group {
 }
 
 /**
- * Helper to create a natural gloved/skin detective hand firmly gripping the steering wheel rim.
+ * Sculpted anatomical low-poly human hand wrapping naturally around a steering wheel rim.
+ * No primitive stick cylinders or floating cuboid hands — tapered metacarpal palm,
+ * articulated curved two-segment fingers wrapping cleanly behind the rim, and opposable thumb.
  */
-function buildDriverHand(side: 'left' | 'right'): THREE.Group {
-  const s = side === 'left' ? -1 : 1;
-  const g = new THREE.Group();
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xb2967e, roughness: 0.78 });
-  const sleeveMat = new THREE.MeshStandardMaterial({ color: 0x18202c, roughness: 0.88 });
-  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xced2d6, roughness: 0.8 });
+function buildSculptedHand(
+  side: 'left' | 'right',
+  skinMat: THREE.Material
+): THREE.Group {
+  const s = side === 'left' ? -1 : 1; // -1 = left hand (gripping at 9:30), +1 = right hand (2:30)
+  const hand = new THREE.Group();
 
-  // Palm wrapped onto outer rim edge
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.086, 0.055), skinMat);
-  palm.position.set(0, 0, 0.012);
-  g.add(palm);
+  // Contoured tapered palm silhouette (wider across knuckles, narrower at wrist)
+  const palmShape = new THREE.Shape();
+  palmShape.moveTo(-0.026, -0.044);
+  palmShape.lineTo(0.026, -0.044);
+  palmShape.lineTo(0.036, 0.022);
+  palmShape.lineTo(0.022, 0.042);
+  palmShape.lineTo(-0.024, 0.04);
+  palmShape.lineTo(-0.034, 0.015);
+  palmShape.closePath();
 
-  // Curved fingers hugging rim cleanly
-  for (let f = 0; f < 4; f++) {
-    const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.01, 0.048, 6), skinMat);
-    finger.rotation.x = Math.PI / 2;
-    finger.position.set(-s * 0.022, -0.026 + f * 0.018, -0.024);
-    g.add(finger);
+  const palmGeo = new THREE.ExtrudeGeometry(palmShape, {
+    depth: 0.022,
+    bevelEnabled: true,
+    bevelThickness: 0.008,
+    bevelSize: 0.007,
+    bevelSegments: 2,
+  });
+  palmGeo.translate(0, 0, -0.011);
+  palmGeo.rotateY(s * Math.PI * 0.44);
+  const palm = new THREE.Mesh(palmGeo, skinMat);
+  palm.position.set(s * 0.016, 0.0, 0.006);
+  hand.add(palm);
+
+  // Curved knuckle bridge capping top of palm
+  const bridge = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.056, 5, 8), skinMat);
+  bridge.position.set(-s * 0.002, 0.0, -0.014);
+  hand.add(bridge);
+
+  // 4 individually proportioned 2-phalanx curved fingers hugging cleanly behind the rim cylinder
+  const fLengths = [0.028, 0.032, 0.03, 0.023];
+  const fRadii = [0.0085, 0.009, 0.0085, 0.0075];
+  for (let i = 0; i < 4; i++) {
+    const fy = 0.028 - i * 0.0185;
+    const fGroup = new THREE.Group();
+    fGroup.position.set(-s * 0.002, fy, -0.02);
+
+    // Proximal phalanx curving forward onto front-top of wheel rim
+    const p1 = new THREE.Mesh(new THREE.CapsuleGeometry(fRadii[i], fLengths[i], 4, 6), skinMat);
+    p1.rotation.z = s * Math.PI * 0.52;
+    p1.position.set(-s * fLengths[i] * 0.45, 0, 0);
+    fGroup.add(p1);
+
+    // Distal phalanx curling snugly inward behind rim edge
+    const p2 = new THREE.Mesh(new THREE.CapsuleGeometry(fRadii[i] * 0.88, fLengths[i] * 0.72, 4, 6), skinMat);
+    p2.rotation.x = Math.PI * 0.5;
+    p2.position.set(-s * (fLengths[i] * 0.88), 0, 0.016);
+    fGroup.add(p2);
+
+    hand.add(fGroup);
   }
-  const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.011, 0.042, 6), skinMat);
-  thumb.rotation.z = s * 0.55;
-  thumb.position.set(-s * 0.026, 0.036, 0.02);
-  g.add(thumb);
 
-  // Shirt cuff & dark navy jacket forearm angled smoothly back toward driver's shoulder
-  const wrist = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 0.04, 8), cuffMat);
-  wrist.rotation.x = Math.PI * 0.44;
-  wrist.rotation.z = -s * 0.35;
-  wrist.position.set(s * 0.028, -0.045, 0.055);
-  g.add(wrist);
+  // Opposable thumb resting naturally along front-inside curve of steering wheel rim
+  const thumbBase = new THREE.Mesh(new THREE.CapsuleGeometry(0.0105, 0.026, 4, 7), skinMat);
+  thumbBase.position.set(-s * 0.004, 0.044, 0.014);
+  thumbBase.rotation.set(0.55, 0, s * 0.65);
+  const thumbTip = new THREE.Mesh(new THREE.CapsuleGeometry(0.009, 0.02, 4, 6), skinMat);
+  thumbTip.position.set(-s * 0.022, 0.048, 0.022);
+  thumbTip.rotation.set(0.18, 0, s * 1.15);
+  hand.add(thumbBase, thumbTip);
 
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, 0.34, 8), sleeveMat);
-  arm.rotation.x = Math.PI * 0.38;
-  arm.rotation.z = -s * 0.42;
-  arm.position.set(s * 0.1, -0.14, 0.19);
-  g.add(arm);
+  // Continuous rounded wrist bone bridging smoothly into shirt cuff
+  const wristJoint = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 8), skinMat);
+  wristJoint.scale.set(0.95, 0.82, 1.1);
+  wristJoint.position.set(s * 0.028, -0.026, 0.022);
+  hand.add(wristJoint);
 
-  return g;
+  return hand;
 }
 
 /**
- * Fully Redesigned First-Person Right-Hand-Drive Police Sedan Interior.
- * Camera is centered squarely behind the steering wheel (x = 0) at natural driver eye height!
- * Includes synchronized driver hands, live KM/H gauge cluster, radio, console, gear selector,
- * passenger seat, side door panel, pedals, A-pillars, wing mirrors & animated wipers.
+ * Continuous tapered jacket forearm aligned dynamically between driver wrist and shoulder anchor.
+ */
+function buildDynamicForearm(
+  skinMat: THREE.Material,
+  cuffMat: THREE.Material,
+  sleeveMat: THREE.Material
+): THREE.Group {
+  const arm = new THREE.Group();
+  // Positive Z points along forearm toward shoulder anchor (narrow at wrist, wider at shoulder)
+  const skinStub = new THREE.Mesh(new THREE.CylinderGeometry(0.029, 0.025, 0.045, 10), skinMat);
+  skinStub.rotation.x = Math.PI / 2;
+  skinStub.position.z = 0.018;
+
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.031, 0.038, 10), cuffMat);
+  cuff.rotation.x = Math.PI / 2;
+  cuff.position.z = 0.046;
+
+  // Tapered wool detective blazer sleeve widening naturally toward elbow/shoulder
+  const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.039, 0.44, 12), sleeveMat);
+  sleeve.rotation.x = Math.PI / 2;
+  sleeve.position.z = 0.275;
+
+  // Rounded shoulder cap to avoid open ends during tight turns
+  const elbowCap = new THREE.Mesh(new THREE.SphereGeometry(0.058, 10, 8), sleeveMat);
+  elbowCap.position.z = 0.495;
+
+  arm.add(skinStub, cuff, sleeve, elbowCap);
+  return arm;
+}
+
+/**
+ * Completely Rebuilt First-Person Right-Hand-Drive Japanese Police Sedan Interior.
+ * Coherent Toyota Crown-inspired sculpted dashboard (ExtrudeGeometry), curved windshield glass
+ * with live wiper-cleared rain texture, contoured steering wheel, and IK shoulder-linked driver hands.
  */
 export function buildDrivingCockpit(tex: KietaTextures): {
   group: THREE.Group;
   steeringWheel: THREE.Group;
   wiperLeft: THREE.Group;
   wiperRight: THREE.Group;
+  updateArmIK: () => void;
 } {
   const g = new THREE.Group();
-  const dashMat = new THREE.MeshStandardMaterial({ color: 0x13161c, roughness: 0.84 });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x262b34, roughness: 0.52, metalness: 0.32 });
-  const woodTrimMat = new THREE.MeshStandardMaterial({ color: 0x3b281c, roughness: 0.45, metalness: 0.12 });
-  const hoodMat = new THREE.MeshStandardMaterial({ color: 0x1f252e, roughness: 0.32, metalness: 0.56 });
-  const seatMat = new THREE.MeshStandardMaterial({ map: tex.fabricSeat, roughness: 0.92 });
-  const glassTint = new THREE.MeshStandardMaterial({ color: 0x627a90, roughness: 0.15, metalness: 0.8 });
 
-  // Soft cool interior dashboard rim fill so details read clearly at night without glowing
-  const cabinFill = new THREE.PointLight(0x88b4aa, 0.9, 2.2, 1.5);
-  cabinFill.position.set(-0.08, -0.12, -0.35);
-  g.add(cabinFill);
+  const vinylMat = new THREE.MeshStandardMaterial({
+    map: tex.dashVinyl,
+    bumpMap: tex.dashVinylBump,
+    bumpScale: 0.012,
+    roughness: 0.72,
+    metalness: 0.08,
+  });
+  const trimDark = new THREE.MeshStandardMaterial({ color: 0x1c2026, roughness: 0.56, metalness: 0.28 });
+  const gunmetal = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.34, metalness: 0.72 });
+  const walnutMat = new THREE.MeshStandardMaterial({ color: 0x3b2518, roughness: 0.3, metalness: 0.14 });
+  const hoodPaint = new THREE.MeshStandardMaterial({ color: 0x1e242c, roughness: 0.22, metalness: 0.68 });
+  const seatMat = new THREE.MeshStandardMaterial({ map: tex.fabricSeat, roughness: 0.94 });
+  const skinMat = new THREE.MeshStandardMaterial({ map: tex.handSkin, roughness: 0.78 });
+  const sleeveMat = new THREE.MeshStandardMaterial({ map: tex.jacketWool, roughness: 0.9 });
+  const cuffMat = new THREE.MeshStandardMaterial({ color: 0xc8cdd2, roughness: 0.85 });
+  const headlinerMat = new THREE.MeshStandardMaterial({ color: 0x26282b, roughness: 0.95 });
 
-  // Full-width sculpted dashboard extending further left (passenger side) since driver sits on RIGHT (x = 0)
-  const dash = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.34, 0.56), dashMat);
-  dash.position.set(-0.32, -0.44, -0.7);
-  g.add(dash);
+  // Restrained interior ambient bounce so sculpted contours read naturally at night
+  const cabinFill = new THREE.PointLight(0x88b4aa, 1.05, 2.5, 1.5);
+  cabinFill.position.set(-0.14, -0.06, -0.32);
+  const footGlow = new THREE.PointLight(0xd99b56, 0.35, 1.4, 2.0);
+  footGlow.position.set(0, -0.45, -0.5);
+  g.add(cabinFill, footGlow);
 
-  // Subtle woodgrain dashboard accent strip + air vents + AC knobs
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.045, 0.04), woodTrimMat);
-  strip.position.set(-0.32, -0.34, -0.42);
-  g.add(strip);
-  for (const vx of [-0.94, -0.32, 0.34]) {
-    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.04), trimMat);
-    vent.position.set(vx, -0.29, -0.43);
-    g.add(vent);
-  }
+  // =========================================================================
+  // 1. SCULPTED COHERENT DASHBOARD (Side-profile ExtrudeGeometry — NOT a box!)
+  // =========================================================================
+  const dashProfile = new THREE.Shape();
+  dashProfile.moveTo(-0.34, -0.64); // deep firewall base
+  dashProfile.lineTo(0.08, -0.62);  // lower footwell knee bolster tuck
+  dashProfile.lineTo(0.18, -0.42);  // front vertical control face
+  dashProfile.quadraticCurveTo(0.22, -0.3, 0.08, -0.26); // smooth rounded upper lip
+  dashProfile.quadraticCurveTo(-0.12, -0.24, -0.38, -0.29); // sweeping windshield cowl slope
+  dashProfile.closePath();
 
-  // Hooded instrument gauge binnacle directly in front of driver (x = 0)
-  const cowl = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.34), dashMat);
-  cowl.position.set(0, -0.22, -0.6);
-  g.add(cowl);
+  const dashGeo = new THREE.ExtrudeGeometry(dashProfile, {
+    depth: 1.72,
+    bevelEnabled: true,
+    bevelThickness: 0.03,
+    bevelSize: 0.025,
+    bevelSegments: 2,
+  });
+  dashGeo.translate(0, 0, -0.86);
+  dashGeo.rotateY(-Math.PI / 2); // Align profile along Z (driver faces -Z)
+  const mainDash = new THREE.Mesh(dashGeo, vinylMat);
+  mainDash.position.set(-0.32, 0, -0.56);
+  g.add(mainDash);
+
+  // Integrated sculpted instrument binnacle arch over gauges (driver centered at x = 0)
+  const archShape = new THREE.Shape();
+  archShape.moveTo(-0.26, -0.32);
+  archShape.quadraticCurveTo(-0.24, -0.17, 0, -0.16);
+  archShape.quadraticCurveTo(0.24, -0.17, 0.26, -0.32);
+  archShape.lineTo(0.22, -0.32);
+  archShape.quadraticCurveTo(0.2, -0.2, 0, -0.19);
+  archShape.quadraticCurveTo(-0.2, -0.2, -0.22, -0.32);
+  archShape.closePath();
+  const archGeo = new THREE.ExtrudeGeometry(archShape, {
+    depth: 0.19,
+    bevelEnabled: true,
+    bevelThickness: 0.015,
+    bevelSize: 0.012,
+    bevelSegments: 2,
+  });
+  archGeo.translate(0, 0, -0.095);
+  const binnacle = new THREE.Mesh(archGeo, vinylMat);
+  binnacle.position.set(0, -0.005, -0.54);
+  g.add(binnacle);
+
+  // Live glowing speedometer / RPM / 23:43 cluster recessed inside binnacle
   const gauges = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.46, 0.15),
+    new THREE.PlaneGeometry(0.42, 0.135),
     new THREE.MeshBasicMaterial({ map: tex.dashboardGauge })
   );
-  gauges.position.set(0, -0.26, -0.52);
-  gauges.rotation.x = -0.24;
+  gauges.position.set(0, -0.265, -0.525);
+  gauges.rotation.x = -0.18;
   g.add(gauges);
 
-  // Center console, police VHF radio handset, gear selector (P R N D 2 L) & armrest
-  const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.44, 0.92), dashMat);
-  consoleBox.position.set(-0.34, -0.58, -0.48);
-  g.add(consoleBox);
-  const radio = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.14), trimMat);
-  radio.position.set(-0.34, -0.26, -0.52);
-  const radioLcd = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.14, 0.048),
-    new THREE.MeshBasicMaterial({ color: 0x57b99a })
+  // Subtle smoked glass reflection film over instrument cluster
+  const dialGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.43, 0.14),
+    new THREE.MeshStandardMaterial({
+      color: 0x8ea8b8,
+      roughness: 0.06,
+      metalness: 0.9,
+      transparent: true,
+      opacity: 0.08,
+    })
   );
-  radioLcd.position.set(-0.34, -0.23, -0.445);
-  const shifterBase = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.04, 0.22), trimMat);
-  shifterBase.position.set(-0.34, -0.36, -0.35);
-  const shifterRod = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.16, 6), trimMat);
-  shifterRod.position.set(-0.34, -0.28, -0.34);
-  const shifterKnob = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, 0.085), dashMat);
-  shifterKnob.position.set(-0.34, -0.2, -0.34);
-  g.add(radio, radioLcd, shifterBase, shifterRod, shifterKnob);
+  dialGlass.position.set(0, -0.265, -0.515);
+  dialGlass.rotation.x = -0.18;
+  g.add(dialGlass);
 
-  // Subtle footwell pedals (Brake & Gas)
-  for (const [px, pw] of [
-    [-0.08, 0.065],
-    [0.08, 0.045],
+  // Sculpted walnut trim belt & gunmetal air vent louvers across passenger & driver dash
+  const trimBar = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.036, 0.025), walnutMat);
+  trimBar.position.set(-0.32, -0.36, -0.378);
+  g.add(trimBar);
+  for (const vx of [-0.94, -0.32, 0.32]) {
+    const ventBezel = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.075, 0.022), gunmetal);
+    ventBezel.position.set(vx, -0.315, -0.388);
+    g.add(ventBezel);
+    const ventHole = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.056, 0.025), trimDark);
+    ventHole.position.set(vx, -0.315, -0.385);
+    g.add(ventHole);
+  }
+
+  // Seamless Center-Stack Waterfall descending into Floor Console (x = -0.34)
+  const stackShape = new THREE.Shape();
+  stackShape.moveTo(-0.18, -0.68);
+  stackShape.lineTo(0.28, -0.68);
+  stackShape.lineTo(0.28, -0.44);
+  stackShape.quadraticCurveTo(0.08, -0.42, 0.04, -0.28);
+  stackShape.lineTo(-0.18, -0.28);
+  stackShape.closePath();
+  const stackGeo = new THREE.ExtrudeGeometry(stackShape, {
+    depth: 0.28,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.016,
+    bevelSegments: 2,
+  });
+  stackGeo.translate(0, 0, -0.14);
+  stackGeo.rotateY(-Math.PI / 2);
+  const centerStack = new THREE.Mesh(stackGeo, vinylMat);
+  centerStack.position.set(-0.34, 0, -0.48);
+  g.add(centerStack);
+
+  // Police VHF Dispatch Radio LCD, AC Knobs, Hazard Switch & Gated Shifter on Console
+  const radioLcd = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.16, 0.048),
+    new THREE.MeshBasicMaterial({ color: 0x56b99a })
+  );
+  radioLcd.position.set(-0.34, -0.34, -0.375);
+  radioLcd.rotation.x = -0.22;
+  const hazardBtn = new THREE.Mesh(
+    new THREE.BoxGeometry(0.032, 0.024, 0.02),
+    new THREE.MeshBasicMaterial({ color: 0xb8382e })
+  );
+  hazardBtn.position.set(-0.24, -0.31, -0.38);
+  g.add(radioLcd, hazardBtn);
+
+  for (const kx of [-0.41, -0.34, -0.27]) {
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.02, 10), gunmetal);
+    knob.rotation.x = Math.PI / 2;
+    knob.position.set(kx, -0.41, -0.36);
+    g.add(knob);
+  }
+  const shifterGate = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.2), gunmetal);
+  shifterGate.position.set(-0.34, -0.435, -0.26);
+  const shifterRod = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.011, 0.14, 8), gunmetal);
+  shifterRod.position.set(-0.34, -0.36, -0.26);
+  const shifterKnob = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.04, 0.078), trimDark);
+  shifterKnob.position.set(-0.34, -0.285, -0.26);
+  g.add(shifterGate, shifterRod, shifterKnob);
+
+  // =========================================================================
+  // 2. CURVED WINDSHIELD GLASS, WIPER ARCS & A-PILLAR FRAMING
+  // =========================================================================
+  const wsPlane = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.62, 0.84),
+    new THREE.MeshBasicMaterial({
+      map: tex.windshieldRain,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.94,
+    })
+  );
+  wsPlane.position.set(-0.32, 0.12, -0.68);
+  wsPlane.rotation.x = -0.34;
+  g.add(wsPlane);
+
+  // Black rubber ceramic frit frame around windshield perimeter
+  const frameTop = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.12, 0.24), headlinerMat);
+  frameTop.position.set(-0.32, 0.54, -0.5);
+  const makeAPillar = (px: number, tiltZ: number) => {
+    const p = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.94, 5, 10), headlinerMat);
+    p.position.set(px, 0.11, -0.64);
+    p.rotation.set(-0.34, 0, tiltZ);
+    return p;
+  };
+  g.add(frameTop, makeAPillar(0.49, 0.13), makeAPillar(-1.13, -0.13));
+
+  // Right driver door panel with padded armrest & window switch cluster
+  const doorCard = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.46, 1.02), vinylMat);
+  doorCard.position.set(0.51, -0.36, -0.22);
+  const armrest = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.46), trimDark);
+  armrest.position.set(0.47, -0.35, -0.16);
+  g.add(doorCard, armrest);
+
+  // Exterior Wing Mirrors framed naturally past A-pillars
+  for (const [mx, rot] of [
+    [-1.26, 0.12],
+    [0.62, -0.12],
   ]) {
-    const pedal = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.08, 0.02), trimMat);
-    pedal.position.set(px, -0.62, -0.62);
-    pedal.rotation.x = 0.35;
-    g.add(pedal);
+    const mCap = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.08), hoodPaint);
+    mCap.position.set(mx, -0.14, -0.78);
+    mCap.rotation.y = rot;
+    const mMirror = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.145, 0.078),
+      new THREE.MeshStandardMaterial({ color: 0x5c7288, roughness: 0.12, metalness: 0.85 })
+    );
+    mMirror.position.set(mx, -0.14, -0.738);
+    mMirror.rotation.y = rot;
+    g.add(mCap, mMirror);
   }
 
-  // Visible front sedan hood & twin fender creases outside windshield
-  const hood = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.08, 1.56), hoodMat);
-  hood.position.set(-0.32, -0.5, -1.62);
-  hood.rotation.x = 0.055;
-  g.add(hood);
-  for (const fx of [-1.02, 0.38]) {
-    const crease = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.036, 1.5), hoodMat);
-    crease.position.set(fx, -0.455, -1.6);
-    crease.rotation.x = 0.055;
-    g.add(crease);
+  // Rearview Mirror centered on upper windshield
+  const rvStem = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.14, 6), trimDark);
+  rvStem.position.set(-0.32, 0.44, -0.56);
+  const rvHousing = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.072, 0.036), trimDark);
+  rvHousing.position.set(-0.32, 0.36, -0.56);
+  const rvGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.245, 0.056),
+    new THREE.MeshStandardMaterial({ color: 0x202b36, roughness: 0.08, metalness: 0.9 })
+  );
+  rvGlass.position.set(-0.32, 0.36, -0.54);
+  g.add(rvStem, rvHousing, rvGlass);
+
+  // =========================================================================
+  // 3. SCULPTED ARCHED SEDAN HOOD (visible through cleared windshield arc!)
+  // =========================================================================
+  const hoodShape = new THREE.Shape();
+  hoodShape.moveTo(-0.84, 0.0);
+  hoodShape.quadraticCurveTo(-0.82, 0.055, -0.52, 0.072);
+  hoodShape.quadraticCurveTo(0, 0.092, 0.52, 0.072);
+  hoodShape.quadraticCurveTo(0.82, 0.055, 0.84, 0.0);
+  hoodShape.closePath();
+  const hoodGeo = new THREE.ExtrudeGeometry(hoodShape, {
+    depth: 1.56,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.02,
+    bevelSegments: 2,
+  });
+  hoodGeo.translate(0, 0, -0.78);
+  const sculptedHood = new THREE.Mesh(hoodGeo, hoodPaint);
+  sculptedHood.position.set(-0.32, -0.52, -1.62);
+  sculptedHood.rotation.x = 0.065;
+  g.add(sculptedHood);
+
+  // Subtle windshield washer nozzles at hood cowl
+  for (const nx of [-0.62, -0.02]) {
+    const noz = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.02, 0.03), trimDark);
+    noz.position.set(nx, -0.37, -0.94);
+    g.add(noz);
   }
 
-  // Left & Right A-pillars, roofline headliner visor & right driver door panel
-  const rightPillar = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.98, 0.09), dashMat);
-  rightPillar.position.set(0.46, 0.08, -0.66);
-  rightPillar.rotation.set(-0.34, 0, 0.14);
-  const leftPillar = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.98, 0.09), dashMat);
-  leftPillar.position.set(-1.1, 0.08, -0.66);
-  leftPillar.rotation.set(-0.34, 0, -0.14);
-  const roofBar = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.12, 0.28), dashMat);
-  roofBar.position.set(-0.32, 0.54, -0.48);
-  const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 1.05), dashMat);
-  doorPanel.position.set(0.48, -0.34, -0.28);
-  g.add(rightPillar, leftPillar, roofBar, doorPanel);
-
-  // Exterior Side Wing Mirrors visible past A-pillars
-  for (const mx of [-1.22, 0.58]) {
-    const mFrame = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.06), dashMat);
-    mFrame.position.set(mx, -0.14, -0.78);
-    const mGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.075), glassTint);
-    mGlass.position.set(mx, -0.14, -0.745);
-    g.add(mFrame, mGlass);
-  }
-
-  // Rearview Mirror centered on windshield
-  const rv = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.075, 0.04), trimMat);
-  rv.position.set(-0.32, 0.37, -0.55);
-  const rvStem = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.14, 0.024), dashMat);
-  rvStem.position.set(-0.32, 0.45, -0.55);
-  g.add(rv, rvStem);
-
-  // Passenger seat silhouette on left & subtle lower driver seat cushion bolster
-  const passSeat = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.56, 0.16), seatMat);
-  passSeat.position.set(-0.76, -0.32, -0.18);
+  // Passenger seat bolster & headrest visible cleanly on left side
+  const passSeat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.54, 0.14), seatMat);
+  passSeat.position.set(-0.78, -0.34, -0.14);
   passSeat.rotation.x = -0.14;
-  const passHead = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.18, 0.12), seatMat);
-  passHead.position.set(-0.76, 0.04, -0.16);
-  const drvEdge = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.1, 0.36), seatMat);
-  drvEdge.position.set(0, -0.6, -0.2);
-  g.add(passSeat, passHead, drvEdge);
+  const passHead = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.12, 5, 8), seatMat);
+  passHead.rotation.z = Math.PI / 2;
+  passHead.position.set(-0.78, 0.02, -0.12);
+  g.add(passSeat, passHead);
 
-  // Steering Column + Turn Signal Stalk + Steering Wheel (centered at x = 0!)
-  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.24, 10), dashMat);
+  // =========================================================================
+  // 4. CONTOURED STEERING WHEEL + IK-LINKED SCULPTED DRIVER HANDS & ARMS
+  // =========================================================================
+  const col = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.068, 0.26, 12), trimDark);
   col.rotation.x = Math.PI / 2 - 0.34;
-  col.position.set(0, -0.35, -0.5);
-  const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.022, 0.022), trimMat);
-  stalk.position.set(0.09, -0.32, -0.49);
-  g.add(col, stalk);
+  col.position.set(0, -0.355, -0.49);
+  const stalkR = new THREE.Mesh(new THREE.CapsuleGeometry(0.011, 0.11, 4, 6), trimDark);
+  stalkR.rotation.z = Math.PI / 2;
+  stalkR.position.set(0.095, -0.315, -0.48);
+  const stalkL = stalkR.clone();
+  stalkL.position.x = -0.095;
+  g.add(col, stalkR, stalkL);
 
   const steeringWheel = new THREE.Group();
-  steeringWheel.position.set(0, -0.31, -0.42);
+  steeringWheel.position.set(0, -0.315, -0.41);
   steeringWheel.rotation.x = -0.34;
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.165, 0.02, 10, 26), trimMat);
-  steeringWheel.add(rim);
-  const hSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.03, 0.022), trimMat);
-  const vSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.15, 0.022), trimMat);
-  vSpoke.position.y = -0.075;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.038, 12), dashMat);
-  hub.rotation.x = Math.PI / 2;
-  const badge = new THREE.Mesh(new THREE.CircleGeometry(0.02, 12), new THREE.MeshStandardMaterial({ color: 0xb6bec6, roughness: 0.2, metalness: 0.9 }));
-  badge.position.z = 0.022;
-  steeringWheel.add(hSpoke, vSpoke, hub, badge);
 
-  // Synchronized First-Person Driver Hands mounted cleanly onto steering wheel rim at 9:30 & 2:30!
-  const leftHand = buildDriverHand('left');
-  leftHand.position.set(-0.158, 0.048, 0.014);
-  leftHand.rotation.z = -0.25;
-  const rightHand = buildDriverHand('right');
-  rightHand.position.set(0.158, 0.048, 0.014);
-  rightHand.rotation.z = 0.25;
+  // Thick leather-wrapped rim
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.168, 0.021, 12, 32), trimDark);
+  steeringWheel.add(rim);
+
+  // Sculpted central airbag hub + brushed metallic emblem ring
+  const hubGeo = new THREE.CylinderGeometry(0.062, 0.068, 0.044, 16);
+  hubGeo.rotateX(Math.PI / 2);
+  const hub = new THREE.Mesh(hubGeo, vinylMat);
+  const badgeRing = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.004, 6, 16), gunmetal);
+  badgeRing.position.z = 0.024;
+  steeringWheel.add(hub, badgeRing);
+
+  // Tapered sculpted 4-spoke Japanese Crown-style steering wheel arms flowing cleanly into rim
+  for (const ang of [-0.28, -2.86, -1.12, -2.02]) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.135, 0.032, 0.024), vinylMat);
+    spoke.position.set(Math.cos(ang) * 0.092, Math.sin(ang) * 0.092, -0.004);
+    spoke.rotation.z = ang;
+    steeringWheel.add(spoke);
+  }
+
+  // Sculpted anatomical left & right hands mounted onto rim grip at 9:30 & 2:30
+  const leftHand = buildSculptedHand('left', skinMat);
+  leftHand.position.set(-0.164, 0.042, 0.012);
+  leftHand.rotation.z = -0.22;
+  const rightHand = buildSculptedHand('right', skinMat);
+  rightHand.position.set(0.164, 0.042, 0.012);
+  rightHand.rotation.z = 0.22;
   steeringWheel.add(leftHand, rightHand);
+
+  // Wrist anchors directly attached to each hand for zero-gap IK forearm alignment!
+  const leftWristAnchor = new THREE.Object3D();
+  leftWristAnchor.position.set(-0.026, -0.026, 0.022);
+  leftHand.add(leftWristAnchor);
+
+  const rightWristAnchor = new THREE.Object3D();
+  rightWristAnchor.position.set(0.026, -0.026, 0.022);
+  rightHand.add(rightWristAnchor);
+
   g.add(steeringWheel);
 
-  // Animated windshield wipers sweeping right across view
+  // Dynamic forearms living in cockpit space, tracking moving wrists straight back to fixed shoulders!
+  const leftArm = buildDynamicForearm(skinMat, cuffMat, sleeveMat);
+  const rightArm = buildDynamicForearm(skinMat, cuffMat, sleeveMat);
+  g.add(leftArm, rightArm);
+
+  const leftShoulder = new THREE.Vector3(-0.3, -0.46, 0.12);
+  const rightShoulder = new THREE.Vector3(0.3, -0.46, 0.12);
+  const tmpW = new THREE.Vector3();
+  const tmpWorldShoulder = new THREE.Vector3();
+
+  const updateArmIK = () => {
+    g.updateMatrixWorld(true);
+    // Left forearm tracks moving left wrist back to fixed left shoulder
+    leftWristAnchor.getWorldPosition(tmpW);
+    g.worldToLocal(tmpW);
+    leftArm.position.copy(tmpW);
+    const leftDist = tmpW.distanceTo(leftShoulder);
+    leftArm.scale.set(1, 1, Math.max(0.85, Math.min(1.5, leftDist / 0.495)));
+    tmpWorldShoulder.copy(leftShoulder);
+    g.localToWorld(tmpWorldShoulder);
+    leftArm.lookAt(tmpWorldShoulder);
+
+    // Right forearm tracks moving right wrist back to fixed right shoulder
+    rightWristAnchor.getWorldPosition(tmpW);
+    g.worldToLocal(tmpW);
+    rightArm.position.copy(tmpW);
+    const rightDist = tmpW.distanceTo(rightShoulder);
+    rightArm.scale.set(1, 1, Math.max(0.85, Math.min(1.5, rightDist / 0.495)));
+    tmpWorldShoulder.copy(rightShoulder);
+    g.localToWorld(tmpWorldShoulder);
+    rightArm.lookAt(tmpWorldShoulder);
+  };
+
+  // Initial arm alignment
+  updateArmIK();
+
+  // Animated windshield wipers resting flush directly outside the 3D windshield glass
   const makeWiper = (wx: number) => {
     const p = new THREE.Group();
-    p.position.set(wx, -0.31, -0.82);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.34, 0.016), trimMat);
+    p.position.set(wx, -0.305, -0.84);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.34, 0.014), gunmetal);
     arm.position.y = 0.17;
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.46, 0.012), dashMat);
-    blade.position.set(0.02, 0.3, -0.01);
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.48, 0.012), trimDark);
+    blade.position.set(0.02, 0.32, -0.01);
     p.add(arm, blade);
     return p;
   };
@@ -683,7 +950,7 @@ export function buildDrivingCockpit(tex: KietaTextures): {
   const wiperRight = makeWiper(-0.08);
   g.add(wiperLeft, wiperRight);
 
-  return { group: g, steeringWheel, wiperLeft, wiperRight };
+  return { group: g, steeringWheel, wiperLeft, wiperRight, updateArmIK };
 }
 
 /**

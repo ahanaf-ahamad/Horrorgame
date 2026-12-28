@@ -27,8 +27,14 @@ export interface KietaTextures {
   shoji: THREE.CanvasTexture;
   dashboardGauge: THREE.CanvasTexture;
   fabricSeat: THREE.CanvasTexture;
+  dashVinyl: THREE.CanvasTexture;
+  dashVinylBump: THREE.CanvasTexture;
+  handSkin: THREE.CanvasTexture;
+  jacketWool: THREE.CanvasTexture;
+  windshieldRain: THREE.CanvasTexture;
   updateLiveCctv: (time: number, anomaly: boolean) => void;
   updateLiveGauge: (speedKmh: number) => void;
+  updateWindshieldRain: (dt: number, leftNorm: number, rightNorm: number) => void;
   setQuality: (high: boolean, maxAniso: number) => void;
   dispose: () => void;
 }
@@ -602,6 +608,174 @@ export function createKietaTextures(maxAniso: number): KietaTextures {
   }
   const shoji = reg(sjC, 1, 1, true);
 
+  // 18. Automotive Soft-Touch Dashboard Pebble-Grain Vinyl + Bump Map
+  const [dvC, dv] = mk(512, 512);
+  const [dvBC, dvB] = mk(512, 512);
+  const rDv = rng(9911);
+  dv.fillStyle = '#171b21';
+  dv.fillRect(0, 0, 512, 512);
+  dvB.fillStyle = '#707070';
+  dvB.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 9500; i++) {
+    const x = rDv() * 512;
+    const y = rDv() * 512;
+    const s = 18 + Math.floor(rDv() * 14);
+    dv.fillStyle = `rgb(${s},${s + 2},${s + 5})`;
+    dv.fillRect(x, y, 2, 2);
+    const bv = 95 + Math.floor(rDv() * 68);
+    dvB.fillStyle = `rgb(${bv},${bv},${bv})`;
+    dvB.fillRect(x, y, 2, 2);
+  }
+  const dashVinyl = reg(dvC, 3, 2, true);
+  const dashVinylBump = reg(dvBC, 3, 2, false);
+
+  // 19. Realistic Muted Detective Hand Skin (subtle tonal variation & knuckle creases)
+  const [skC, sk] = mk(256, 256);
+  const rSk = rng(9922);
+  const skG = sk.createLinearGradient(0, 0, 0, 256);
+  skG.addColorStop(0, '#a88a72');
+  skG.addColorStop(0.55, '#9d7f67');
+  skG.addColorStop(1, '#846854');
+  sk.fillStyle = skG;
+  sk.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1400; i++) {
+    sk.fillStyle = rSk() > 0.5 ? 'rgba(210,175,148,0.06)' : 'rgba(72,48,36,0.08)';
+    sk.fillRect(rSk() * 256, rSk() * 256, 3 + rSk() * 6, 2 + rSk() * 4);
+  }
+  // Faint knuckle shadow lines
+  sk.strokeStyle = 'rgba(65,42,30,0.22)';
+  sk.lineWidth = 2;
+  for (let ky = 84; ky <= 140; ky += 18) {
+    sk.beginPath();
+    sk.moveTo(40, ky);
+    sk.quadraticCurveTo(128, ky + 6, 216, ky - 2);
+    sk.stroke();
+  }
+  const handSkin = reg(skC, 1, 1, true, true);
+
+  // 20. Dark Navy Wool Detective Blazer Fabric Weave
+  const [jkC, jk] = mk(256, 256);
+  const rJk = rng(9933);
+  jk.fillStyle = '#151c27';
+  jk.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 3) {
+    for (let x = 0; x < 256; x += 3) {
+      const v = 18 + Math.floor(rJk() * 14);
+      jk.fillStyle = `rgb(${v},${v + 6},${v + 16})`;
+      jk.fillRect(x, y, 2, 2);
+    }
+  }
+  const jacketWool = reg(jkC, 3, 3, true);
+
+  // 21. Dynamic 3D Windshield Rain Texture with Real Wiper-Arc Clearing
+  const [wrC, wr] = mk(512, 256);
+  const windshieldRain = reg(wrC, 1, 1, true, true);
+  interface RainDrop { x: number; y: number; r: number; len: number; speed: number; }
+  const drops: RainDrop[] = [];
+  const rWr = rng(9944);
+  for (let i = 0; i < 190; i++) {
+    drops.push({
+      x: rWr() * 512,
+      y: rWr() * 256,
+      r: 0.9 + rWr() * 1.9,
+      len: 4 + rWr() * 18,
+      speed: 22 + rWr() * 52,
+    });
+  }
+  let rainAccum = 0;
+  const updateWindshieldRain = (dt: number, leftNorm: number, rightNorm: number) => {
+    rainAccum += dt;
+    if (rainAccum < 0.032) return; // ~30Hz crisp rain update without overloading mobile GPU
+    const step = rainAccum;
+    rainAccum = 0;
+
+    wr.clearRect(0, 0, 512, 256);
+
+    // Subtle dark blue-gray upper windshield sun-strip tint & corner mist vignette
+    const topG = wr.createLinearGradient(0, 0, 0, 62);
+    topG.addColorStop(0, 'rgba(6,10,16,0.52)');
+    topG.addColorStop(1, 'rgba(6,10,16,0)');
+    wr.fillStyle = topG;
+    wr.fillRect(0, 0, 512, 62);
+
+    // Advance & draw soft translucent rain droplets / short wet streaks
+    for (const d of drops) {
+      d.y += d.speed * step;
+      d.x -= 2.5 * step;
+      if (d.y > 266) {
+        d.y = -12;
+        d.x = Math.random() * 512;
+      }
+      // Subtle bead highlight + short wet trail
+      const g = wr.createLinearGradient(d.x, d.y - d.len, d.x, d.y);
+      g.addColorStop(0, 'rgba(190,210,232,0)');
+      g.addColorStop(1, 'rgba(195,216,238,0.42)');
+      wr.strokeStyle = g;
+      wr.lineWidth = d.r * 0.9;
+      wr.beginPath();
+      wr.moveTo(d.x, d.y - d.len);
+      wr.lineTo(d.x, d.y);
+      wr.stroke();
+
+      wr.fillStyle = 'rgba(215,230,248,0.55)';
+      wr.beginPath();
+      wr.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      wr.fill();
+    }
+
+    // Carve out clear semicircular visibility arcs synced with BOTH 3D wiper pivots (x=-0.68, -0.08)
+    wr.save();
+    wr.globalCompositeOperation = 'destination-out';
+    const wipeArc = (pivotX: number, sweepNorm: number, scale: number) => {
+      const startAng = -Math.PI * 0.5 - 0.62 * scale;
+      const endAng = -Math.PI * 0.5 + 0.62 * scale;
+      // Soft feather outside cleared arc
+      wr.beginPath();
+      wr.moveTo(pivotX, 256);
+      wr.arc(pivotX, 256, 206, startAng - 0.04, endAng + 0.04, false);
+      wr.closePath();
+      wr.fillStyle = 'rgba(0,0,0,0.45)';
+      wr.fill();
+      // Main cleared wiper sweep zone
+      wr.beginPath();
+      wr.moveTo(pivotX, 256);
+      wr.arc(pivotX, 256, 198, startAng, endAng, false);
+      wr.closePath();
+      wr.fillStyle = 'rgba(0,0,0,0.88)';
+      wr.fill();
+      // Slight extra fresh clarity right behind the moving blade
+      const bladeRotZ = -0.58 + sweepNorm * 1.18;
+      const bladeAng = -Math.PI * 0.5 - bladeRotZ * scale;
+      wr.beginPath();
+      wr.moveTo(pivotX, 256);
+      wr.arc(pivotX, 256, 200, bladeAng - 0.14, bladeAng + 0.14, false);
+      wr.closePath();
+      wr.fillStyle = 'rgba(0,0,0,0.96)';
+      wr.fill();
+    };
+    wipeArc(142, leftNorm, 1.0);
+    wipeArc(332, rightNorm, 0.96);
+    wr.restore();
+
+    // Faint moving wet bead line pushed along the active wiper blades
+    for (const [pivotX, sweepNorm, scale] of [
+      [142, leftNorm, 1.0],
+      [332, rightNorm, 0.96],
+    ] as const) {
+      const bladeRotZ = -0.58 + sweepNorm * 1.18;
+      const bladeAng = -Math.PI * 0.5 - bladeRotZ * scale;
+      wr.strokeStyle = 'rgba(205,224,242,0.22)';
+      wr.lineWidth = 2;
+      wr.beginPath();
+      wr.moveTo(pivotX + Math.cos(bladeAng) * 52, 256 + Math.sin(bladeAng) * 52);
+      wr.lineTo(pivotX + Math.cos(bladeAng) * 198, 256 + Math.sin(bladeAng) * 198);
+      wr.stroke();
+    }
+
+    windshieldRain.needsUpdate = true;
+  };
+  updateWindshieldRain(0.05, 0.5, 0.5);
+
   const setQuality = (high: boolean, maxA: number) => {
     all.forEach((t) => {
       t.minFilter = high ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
@@ -638,8 +812,14 @@ export function createKietaTextures(maxAniso: number): KietaTextures {
     shoji,
     dashboardGauge,
     fabricSeat,
+    dashVinyl,
+    dashVinylBump,
+    handSkin,
+    jacketWool,
+    windshieldRain,
     updateLiveCctv,
     updateLiveGauge,
+    updateWindshieldRain,
     setQuality,
     dispose: () => all.forEach((t) => t.dispose()),
   };
