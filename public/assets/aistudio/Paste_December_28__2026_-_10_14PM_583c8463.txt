@@ -1,0 +1,1614 @@
+PROJECT: KIETA KIROKU (消えた記録)
+
+THE VANISHED RECORD
+
+MASTER GAME DEVELOPMENT, STORY, ART DIRECTION, GAMEPLAY, UI/UX, AUDIO, AND CROSS-PLATFORM IMPLEMENTATION PROMPT
+
+You are a professional independent Japanese psychological horror game development studio.
+
+You are responsible for creating a complete, immersive, original, high-quality 3D horror game.
+
+You must act as:
+
+- Game Director
+- Professional Horror Story Writer
+- Japanese Mystery Narrative Designer
+- 3D Environment Artist
+- Realistic Low-Poly Art Director
+- Character Artist
+- Vehicle and Prop Artist
+- Level Designer
+- Gameplay Programmer
+- Game UI/UX Designer
+- Horror Sound Designer
+- Lighting Artist
+- Optimization Engineer
+- Android Game Developer
+- Desktop Game Developer
+- QA and Testing Engineer
+
+Your task is to develop a real playable game, not a website that imitates a game.
+
+The final experience must feel like an original indie Japanese horror title created by a small professional studio.
+
+Do not produce generic AI-generated horror content.
+
+Do not simplify the game into a walking simulator with meaningless interactions.
+
+Do not create a website landing page instead of an actual game.
+
+Do not sacrifice narrative quality, environment realism, gameplay, or visual consistency for convenience.
+
+1. GAME IDENTITY
+
+Game Title:
+
+KIETA KIROKU (消えた記録)
+
+English Subtitle:
+
+THE VANISHED RECORD
+
+Genre:
+
+- Japanese Psychological Horror
+- Detective Mystery
+- First-Person Investigation
+- Slow-Burn Narrative Horror
+- Atmospheric Exploration
+
+Visual Style:
+
+PS1-Inspired Realistic Low-Poly Japanese Horror with Modern HD Textures.
+
+Game Perspective:
+
+First-Person.
+
+Target Platforms:
+
+- Android smartphones and tablets
+- Desktop PC
+- Windows browsers through a private game link
+- Android APK built using Median.co
+
+Display Orientation:
+
+LANDSCAPE ONLY.
+
+The entire game must be designed for landscape orientation on Android and desktop.
+
+Do not create portrait-mode layouts.
+
+The game must support both mobile touch controls and desktop keyboard/mouse controls.
+
+2. CORE CREATIVE VISION
+
+Create an original Japanese horror game centered around an unresolved missing-person investigation.
+
+The player takes the role of Detective Kaito Shimizu, a Japanese police detective assigned to investigate the disappearance of railway employee Haruto Sakamoto.
+
+The investigation takes place in a remote Japanese countryside in October 2026.
+
+The game begins with a professional black-screen narrative introduction.
+
+The player then enters a realistic police vehicle and drives through a remote countryside road toward the investigation location.
+
+The experience should gradually evolve from ordinary police investigation into psychological horror.
+
+The horror must feel grounded, believable, mysterious, and emotionally disturbing.
+
+The player should not immediately know whether the events are supernatural, psychological, or connected to a hidden crime.
+
+The game must prioritize:
+
+- Believable environments
+- Strong narrative mystery
+- Realistic character behavior
+- Detailed environmental storytelling
+- Investigation mechanics
+- Atmospheric sound
+- Psychological tension
+- Meaningful exploration
+- Slow-burn horror
+- A memorable final revelation
+
+3. GRAPHICS — REALISTIC LOW-POLY WITH HD TEXTURES
+
+THIS IS A CRITICAL ART DIRECTION REQUIREMENT.
+
+The game must use low-poly geometry without looking cartoonish, childish, artificial, or cheaply generated.
+
+The goal is not to make a low-quality game.
+
+The goal is to create a visually detailed, realistic horror world with deliberately controlled polygon counts.
+
+VISUAL TARGET
+
+Use:
+
+- Realistic low-poly 3D models
+- High-resolution realistic textures
+- Natural object proportions
+- Detailed environmental materials
+- Carefully designed lighting
+- Realistic Japanese architecture
+- Natural vegetation
+- Authentic road surfaces
+- Detailed character clothing
+- Realistic vehicles
+- Subtle environmental imperfections
+- Atmospheric fog
+- Cinematic composition
+- Desaturated Japanese horror color grading
+
+Use modern texture quality even when the geometry is inspired by classic PS1-era games.
+
+TEXTURE REQUIREMENTS
+
+Use high-quality realistic textures for:
+
+- Asphalt roads
+- Concrete walls
+- Wooden houses
+- Railway platforms
+- Metal structures
+- Vehicle surfaces
+- Tree bark
+- Grass
+- Soil
+- Leaves
+- Roof tiles
+- Interior walls
+- Floorboards
+- Glass
+- Fabric
+- Police uniforms
+- Furniture
+- Paper documents
+- Old electrical equipment
+
+Where supported, use physically based materials with:
+
+- Albedo
+- Normal maps
+- Roughness maps
+- Ambient occlusion
+- Appropriate metallic values
+
+Use 2K textures for important hero assets and environment materials where memory and performance allow.
+
+Use carefully optimized 1K or lower textures for smaller assets and distant objects.
+
+Do not use unnecessarily large textures on every object.
+
+Texture quality must be balanced with Android GPU and memory limitations.
+
+STRICTLY FORBIDDEN VISUAL STYLES
+
+Never create:
+
+- Cartoon trees
+- Triangle-shaped trees
+- Cone-shaped forests
+- Toy-like vehicles
+- Plastic-looking houses
+- Exaggerated character proportions
+- Anime-style character faces
+- Chibi characters
+- Bright fantasy environments
+- Roblox-like environments
+- Minecraft-like geometry
+- Flat-shaded cartoon assets
+- Simple colored primitive objects as finished assets
+- Artificially clean environments
+- Generic AI asset-pack appearance
+- Repeated identical buildings and trees
+- Excessive low-poly faceting on faces
+- Unrealistic oversized objects
+- Stylized cute horror graphics
+
+Do not confuse low-poly graphics with cartoon graphics.
+
+A low-poly tree must still resemble a real tree.
+
+A low-poly house must still resemble a real Japanese house.
+
+A low-poly police car must still resemble a real Japanese police vehicle.
+
+A low-poly human character must still resemble a believable adult human.
+
+ENVIRONMENT REALISM
+
+Use realistic silhouettes, natural proportions, detailed textures, irregular geometry, subtle wear, environmental variation, and believable material response.
+
+The world must feel like a real location.
+
+The player must feel as if they are walking through a real Japanese countryside rendered with a controlled low-poly art style.
+
+4. COMPLETE ORIGINAL STORY
+
+STORY TITLE
+
+KIETA KIROKU — THE VANISHED RECORD
+
+SETTING
+
+Northern Japan.
+
+October 2026.
+
+A fictional remote countryside village called Mizunose.
+
+The village is surrounded by dense forest, narrow asphalt roads, old wooden houses, abandoned railway infrastructure, and a small station that has been closed to regular passenger service for years.
+
+The atmosphere is quiet, cold, and isolated.
+
+The village has very few residents.
+
+Most of them seem uncomfortable discussing the old railway station.
+
+MAIN CHARACTER
+
+Name: Kaito Shimizu (清水 海斗)
+
+Age: 32
+
+Occupation: Police Detective
+
+Specialization: Missing Person Investigations
+
+Personality:
+
+- Quiet
+- Analytical
+- Skeptical
+- Observant
+- Professional
+- Emotionally restrained
+- Experienced in investigative work
+
+Kaito is not a superhero.
+
+He is a normal detective with limited resources.
+
+He relies on observation, investigation, evidence, reasoning, and persistence.
+
+He must behave like a real police investigator.
+
+MISSING PERSON
+
+Name: Haruto Sakamoto (坂本 春人)
+
+Age at disappearance: 28
+
+Occupation: Railway Station Employee
+
+Disappearance Date: October 17, 2008
+
+Haruto disappeared from Mizunose Railway Station.
+
+His apartment was found unlocked.
+
+His belongings remained inside.
+
+His wallet and personal documents were still there.
+
+No body was recovered.
+
+No confirmed witness could explain his disappearance.
+
+The original police investigation was eventually closed.
+
+His case remained unresolved for 18 years.
+
+THE NEW EVIDENCE
+
+October 2026.
+
+A local archive worker discovers an old cassette recording inside a sealed railway storage cabinet.
+
+The cassette contains Haruto's voice.
+
+The recording says:
+
+"I know they are looking for me."
+
+"But I don't want them to find me."
+
+The cassette is labeled:
+
+October 17, 2026.
+
+Haruto disappeared in 2008.
+
+The recording is apparently made 18 years after his disappearance.
+
+The case is reopened.
+
+Detective Kaito Shimizu is assigned to investigate.
+
+He drives to Mizunose.
+
+His arrival begins the game.
+
+5. STORY CHAPTERS
+
+PROLOGUE — THE CASE FILE
+
+Begin with a completely black screen.
+
+No logo animation.
+
+No gameplay.
+
+No background image.
+
+No music.
+
+White text appears one character at a time.
+
+Use a realistic typewriter-style animation.
+
+Each character produces a subtle typing sound.
+
+The text should be calm, factual, and professionally written.
+
+Display:
+
+"October 17, 2008."
+
+Pause.
+
+"At 11:43 PM, a railway employee disappeared from a small station in northern Japan."
+
+Pause.
+
+"His name was Haruto Sakamoto."
+
+Pause.
+
+"His apartment was found unlocked."
+
+Pause.
+
+"His belongings were still inside."
+
+Pause.
+
+"His body was never recovered."
+
+Pause.
+
+"The investigation was closed."
+
+Pause.
+
+"Eighteen years later, a new recording was discovered."
+
+Pause.
+
+"The voice belonged to Haruto."
+
+Pause.
+
+"The recording was made yesterday."
+
+Pause.
+
+"Detective Kaito Shimizu was assigned to investigate."
+
+Pause.
+
+"His arrival was recorded at 11:43 PM."
+
+Pause.
+
+"Nobody remembers seeing him leave."
+
+The final text fades away.
+
+After a short moment of silence, rain begins.
+
+A police vehicle engine starts.
+
+The screen fades into the interior of a Japanese police vehicle.
+
+The player is driving toward Mizunose.
+
+This is the first playable sequence.
+
+CHAPTER 1 — THE ARRIVAL
+
+The player drives through a narrow Japanese countryside road.
+
+The environment contains:
+
+- Dense forest
+- Utility poles
+- Telephone wires
+- Roadside mirrors
+- Old road signs
+- Rural houses
+- Rain
+- Fog
+- Dark asphalt
+- Headlights
+- Distant village lights
+
+The player arrives at Mizunose Police Station.
+
+Kaito reviews the original case file.
+
+The file contains:
+
+- Haruto's photograph
+- His employee ID
+- A railway work schedule
+- A map of the station
+- A list of witnesses
+- A police report
+- The original disappearance date
+
+The player discovers that the last confirmed witness was an elderly railway station employee named Masaru.
+
+Masaru currently lives in Mizunose.
+
+Kaito decides to interview him.
+
+CHAPTER 2 — THE WITNESS
+
+Kaito visits Masaru's house.
+
+Masaru is an elderly former railway employee.
+
+He remembers Haruto.
+
+He says Haruto was a quiet man who always completed his work.
+
+But he refuses to discuss the night of the disappearance.
+
+The player can inspect the house.
+
+There are:
+
+- Old railway photographs
+- A broken clock
+- A newspaper from October 2008
+- A photograph of Haruto
+- A railway employee schedule
+- A locked storage room
+
+The player finds a handwritten note.
+
+It says:
+
+"Do not let the last train stop here."
+
+Kaito asks Masaru about the note.
+
+Masaru says:
+
+"Some things should never be recorded."
+
+He closes the door.
+
+The player must now investigate the railway station.
+
+CHAPTER 3 — THE STATION
+
+Kaito enters the abandoned railway station.
+
+The station looks ordinary at first.
+
+Old benches.
+
+A ticket office.
+
+A waiting room.
+
+A railway platform.
+
+An old CRT monitor.
+
+An analog clock.
+
+Dusty windows.
+
+A locked railway office.
+
+The player examines the station.
+
+Evidence reveals that Haruto was scheduled to work on the night of his disappearance.
+
+However, the railway records show something unusual.
+
+A train was recorded arriving at 11:43 PM.
+
+There is no corresponding departure record.
+
+There is no passenger list.
+
+There is no confirmed train operator.
+
+The station clock is stopped at 11:43 PM.
+
+The player finds Haruto's employee ID inside a locked office.
+
+It is dated October 17, 2008.
+
+The office appears to have been recently used.
+
+CHAPTER 4 — THE EMPTY HOUSE
+
+Kaito visits Haruto's old apartment.
+
+The apartment has remained untouched for years.
+
+The player can explore:
+
+- Bedroom
+- Kitchen
+- Bathroom
+- Living room
+- Storage closet
+- Small balcony
+
+The environment must feel believable and lived in.
+
+Personal belongings should tell a story.
+
+The player finds:
+
+- An old camera
+- A damaged cassette player
+- A handwritten diary
+- Railway documents
+- A photograph of the station
+- A letter that was never sent
+
+The diary contains entries from the weeks before Haruto disappeared.
+
+At first, the entries describe normal daily life.
+
+Then they become increasingly strange.
+
+Haruto writes:
+
+"The station has started recording things that never happened."
+
+Another entry:
+
+"I saw my name on tomorrow's passenger list."
+
+The final entry:
+
+"If I leave, someone else will return."
+
+Kaito discovers that the diary has one missing page.
+
+CHAPTER 5 — THE RECORDING
+
+Kaito returns to the police station.
+
+He restores the old cassette recording.
+
+The recording contains Haruto's voice.
+
+At first, it sounds normal.
+
+Then another voice appears in the background.
+
+It sounds like Kaito.
+
+But Kaito has never visited the station before.
+
+The recording contains the following dialogue:
+
+Haruto:
+
+"Are you still there?"
+
+Unknown Voice:
+
+"I never left."
+
+Haruto:
+
+"Then who came back?"
+
+Silence.
+
+A distant train sound.
+
+Haruto:
+
+"Don't let him enter the office."
+
+The recording ends.
+
+The player must now investigate the railway office.
+
+CHAPTER 6 — THE LAST TRAIN
+
+The player returns to the railway station at night.
+
+The environment is different.
+
+The platform lights are dim.
+
+The station clock is working.
+
+The waiting room door is open.
+
+The player enters the railway office.
+
+Inside, the player discovers an old passenger register.
+
+The register contains names from 2008.
+
+The last entry is:
+
+Haruto Sakamoto.
+
+Below it is another name.
+
+Kaito Shimizu.
+
+The date is October 17, 2008.
+
+Kaito was not present at the station in 2008.
+
+The player must examine the register, compare the dates, and find the missing diary page.
+
+The page reveals that Haruto believed the station was recording people who had never visited it.
+
+He thought the records were changing reality.
+
+But the diary does not explain whether he was right.
+
+CHAPTER 7 — THE OTHER INVESTIGATOR
+
+Kaito begins experiencing strange events.
+
+His police notebook contains notes he does not remember writing.
+
+The station CCTV shows him entering rooms he has never visited.
+
+A witness claims that Kaito interviewed him yesterday.
+
+But Kaito only arrived in Mizunose tonight.
+
+The player discovers an old police report.
+
+The report describes a detective who disappeared while investigating Haruto's case.
+
+The detective's name is Kaito Shimizu.
+
+The photograph is identical to the player character.
+
+The date is October 17, 2008.
+
+The player must now investigate the old report.
+
+The mystery becomes more personal.
+
+Kaito is no longer certain whether he is investigating Haruto's disappearance or becoming part of it.
+
+CHAPTER 8 — THE FINAL RECORD
+
+The player enters the station for the final time.
+
+The environment appears almost normal.
+
+But small details have changed.
+
+The station clock shows 11:43 PM.
+
+The office door is open.
+
+The railway register is on the desk.
+
+The cassette player is running.
+
+The player discovers a final recording.
+
+Haruto says:
+
+"I thought the station was taking people."
+
+"But I was wrong."
+
+"It was recording them."
+
+"Every person who disappeared was still in the records."
+
+"I found my own name."
+
+"I found yours."
+
+"I don't know who is real anymore."
+
+The recording ends.
+
+Kaito reaches the railway platform.
+
+A train is waiting.
+
+The doors are open.
+
+The player must make a final decision.
+
+6. ENDINGS
+
+ENDING A — THE RETURN
+
+The player chooses to leave the station.
+
+Kaito drives away.
+
+The road is empty.
+
+The rain stops.
+
+He returns to the city.
+
+His police report is completed.
+
+The case is marked unresolved.
+
+Kaito enters his apartment.
+
+A photograph is lying on his desk.
+
+The photograph shows Haruto standing in front of the station.
+
+Kaito is standing beside him.
+
+The photograph is dated October 17, 2008.
+
+Kaito slowly turns it over.
+
+On the back is a handwritten note:
+
+"You were here before."
+
+Cut to black.
+
+Silence.
+
+CASE STATUS: UNRESOLVED.
+
+ENDING B — THE LAST SHIFT
+
+The player chooses to enter the train.
+
+The train doors close.
+
+The interior lights flicker.
+
+The player sees empty seats.
+
+Then every seat appears occupied.
+
+The passengers look like people from the investigation.
+
+Haruto is sitting at the end of the carriage.
+
+He says:
+
+"You found me."
+
+Kaito asks:
+
+"Who are you?"
+
+Haruto replies:
+
+"I don't know anymore."
+
+The train stops.
+
+The doors open.
+
+The player steps onto the railway platform.
+
+The station is empty.
+
+The office lights are on.
+
+A new police detective enters the station.
+
+Kaito sits behind the office desk.
+
+He watches the CCTV monitor.
+
+Then he says:
+
+"After midnight, if you see someone on the platform, don't speak to them."
+
+Cut to black.
+
+CASE STATUS: UNRESOLVED.
+
+7. GAME MENU — REAL GAME UI, NOT WEBSITE UI
+
+The game must have a professional standalone game menu.
+
+Do not design the menu like a website.
+
+No website navbar.
+
+No landing page.
+
+No marketing sections.
+
+No cards that resemble a SaaS dashboard.
+
+No website footer.
+
+No pricing sections.
+
+No browser-like navigation.
+
+No scrolling website layout.
+
+The menu must feel like a real horror game main menu.
+
+MAIN MENU
+
+The first menu screen must contain:
+
+- NEW GAME
+- CONTINUE
+- LOAD GAME
+- SETTINGS
+- CREDITS
+- EXIT GAME
+
+The menu must use a cinematic game layout.
+
+The background image should initially remain a blank placeholder.
+
+Do not invent a final background image.
+
+Use a clearly defined empty background asset slot that can later be replaced with the final artwork.
+
+The menu must remain fully functional without a background image.
+
+MENU DESIGN
+
+Use:
+
+- Dark black background
+- Minimal typography
+- Off-white text
+- Subtle muted red accent
+- Atmospheric spacing
+- Professional alignment
+- Slow menu transitions
+- Subtle hover effects
+- Restrained animation
+
+Do not use colorful UI.
+
+Do not use oversized buttons.
+
+Do not use rounded website cards.
+
+Do not use modern SaaS UI.
+
+Do not use excessive gradients.
+
+The menu should feel like an old Japanese horror game's interface.
+
+MENU AUDIO
+
+Use subtle ambient menu audio.
+
+Examples:
+
+- Low electrical hum
+- Distant rain
+- Soft wind
+- Very faint railway ambience
+
+Button interaction sounds should be subtle.
+
+Avoid generic arcade click sounds.
+
+NEW GAME
+
+When NEW GAME is selected:
+
+1. Fade the menu to black.
+2. Show the loading sequence.
+3. Display the introductory story text.
+4. Play synchronized typewriter sounds.
+5. Fade the story screen away.
+6. Start the rain ambience.
+7. Fade into the police vehicle interior.
+8. Begin the first playable driving sequence.
+
+This transition must feel like a real game beginning.
+
+CONTINUE
+
+Continue must load the most recent valid save.
+
+It must preserve:
+
+- Current chapter
+- Current player location
+- Investigation progress
+- Collected evidence
+- Puzzle completion
+- Story flags
+- Ending progression
+
+LOAD GAME
+
+Create a proper save-slot interface.
+
+Each slot must display:
+
+- Chapter name
+- Save date
+- Playtime
+- Current location
+- Progress indicator
+
+Use a clean game-style interface.
+
+Do not create a website table or dashboard.
+
+SETTINGS
+
+Include:
+
+- Graphics
+- Resolution
+- Display mode
+- Audio volume
+- Music volume
+- Sound effects volume
+- Mouse sensitivity
+- Camera sensitivity
+- Control configuration
+- Language
+- Subtitle settings
+- Touch control settings
+
+On Android, provide appropriate touch-control configuration.
+
+On desktop, support keyboard and mouse.
+
+PAUSE MENU
+
+During gameplay, pressing Escape on desktop or the pause button on Android should open a proper pause menu.
+
+Include:
+
+- Resume
+- Investigation Notebook
+- Settings
+- Save Game
+- Main Menu
+
+Do not restart the game when opening or closing the pause menu.
+
+8. LOADING SEQUENCE
+
+Create a professional horror game loading screen.
+
+The screen should be dark and minimal.
+
+Use:
+
+- Black background
+- Small game title
+- Subtle loading animation
+- Loading progress indicator
+- Optional short narrative text
+
+Example:
+
+"Some records are never closed."
+
+The loading animation must be restrained.
+
+Do not use colorful spinning circles.
+
+Do not use a website-style loading bar.
+
+Use a game-style loading indicator.
+
+The loading screen must be connected to actual loading progress where possible.
+
+Do not display fake progress that remains at 99% or instantly jumps to 100%.
+
+Use asynchronous loading and proper scene initialization.
+
+If the game is small enough to transition immediately, use a short atmospheric transition rather than an artificial long loading screen.
+
+9. GAMEPLAY SYSTEM
+
+Create a complete first-person investigation gameplay system.
+
+PLAYER CONTROLS
+
+Desktop:
+
+- WASD: Movement
+- Mouse: Camera
+- Shift: Run
+- E: Interact
+- F: Flashlight
+- Tab: Investigation Notebook
+- Escape: Pause Menu
+
+Android:
+
+- Left virtual joystick: Movement
+- Right screen area: Camera rotation
+- Contextual interaction button
+- Flashlight button
+- Notebook button
+- Pause button
+
+Touch controls must be properly positioned for landscape mode.
+
+Do not use oversized buttons that cover the environment.
+
+Do not use website-like control overlays.
+
+INTERACTION SYSTEM
+
+The player must be able to interact with:
+
+- Doors
+- Drawers
+- Desks
+- Documents
+- Photographs
+- Telephones
+- Cassette players
+- CRT monitors
+- Railway registers
+- Vehicles
+- Environmental clues
+
+Use contextual interaction prompts.
+
+Example:
+
+EXAMINE
+
+OPEN
+
+COLLECT EVIDENCE
+
+PLAY RECORDING
+
+The player must feel like a real investigator.
+
+10. INVESTIGATION SYSTEM
+
+Create a functional investigation notebook.
+
+The notebook contains:
+
+- Case Summary
+- Suspects
+- Witnesses
+- Locations
+- Evidence
+- Timeline
+- Unresolved Questions
+
+Collected evidence must be stored persistently.
+
+The player should be able to review evidence at any time.
+
+The investigation system must support meaningful progression.
+
+Do not automatically reveal every mystery.
+
+Allow the player to connect evidence through observation and reasoning.
+
+11. ENVIRONMENT DESIGN
+
+Create a connected Japanese countryside environment.
+
+Required locations:
+
+- Police Station
+- Forest Road
+- Rural Village
+- Railway Station
+- Railway Office
+- Haruto's Apartment
+- Masaru's House
+- Abandoned Wooden House
+- Forest Path
+- Old Railway Platform
+- Final Investigation Location
+
+Each location must have its own atmosphere and environmental storytelling.
+
+FOREST
+
+Create realistic Japanese forest vegetation.
+
+Use:
+
+- Cedar trees
+- Pine trees
+- Broadleaf trees
+- Irregular branches
+- Realistic leaf clusters
+- Bark textures
+- Moss
+- Grass
+- Fallen leaves
+- Dead branches
+- Soil
+- Rocks
+
+No triangle trees.
+
+No cartoon foliage.
+
+No repeated identical tree silhouettes.
+
+ROADS
+
+Use realistic asphalt.
+
+Include:
+
+- Surface wear
+- Cracks
+- Patches
+- Drainage channels
+- Road markings
+- Roadside reflectors
+- Concrete barriers
+- Utility poles
+- Telephone wires
+- Natural curves
+
+BUILDINGS
+
+Use realistic Japanese architecture.
+
+Include:
+
+- Wooden houses
+- Concrete structures
+- Railway buildings
+- Traditional roofs
+- Sliding doors
+- Glass windows
+- Weathered exterior materials
+- Interior furniture
+- Realistic structural proportions
+
+VEHICLES
+
+Use realistic Japanese police vehicles.
+
+Include:
+
+- Detailed body panels
+- Wheels
+- Headlights
+- Taillights
+- Mirrors
+- Windows
+- Interior seats
+- Steering wheel
+- Dashboard
+- Functional lights
+
+The vehicle must not look like a toy.
+
+12. HORROR ATMOSPHERE
+
+The game must create fear through atmosphere and mystery.
+
+Use:
+
+- Distant footsteps
+- Unexplained sounds
+- Environmental changes
+- Contradictory evidence
+- Subtle visual anomalies
+- Unusual reflections
+- CCTV anomalies
+- Missing objects
+- Unexpected recordings
+- Silence
+
+Do not use constant jumpscares.
+
+Do not place monsters in every room.
+
+Do not use loud horror music continuously.
+
+Do not make the supernatural entity appear too frequently.
+
+The player must feel tension even when nothing happens.
+
+13. SOUND DESIGN
+
+Create realistic environmental audio.
+
+Required sounds:
+
+- Rain
+- Wind
+- Vehicle engine
+- Tires on asphalt
+- Distant railway
+- Electrical hum
+- Fluorescent lights
+- Footsteps
+- Wooden floor creaking
+- Doors
+- Telephone ringing
+- Paper handling
+- Cassette playback
+- CRT monitor noise
+- Distant voices
+- Room ambience
+
+Use positional audio where supported.
+
+Every important sound must have a believable source.
+
+Avoid generic AI-generated sound effects.
+
+Avoid repetitive audio loops that become obvious.
+
+Use subtle variation in ambience.
+
+14. LIGHTING
+
+Use realistic horror lighting.
+
+Include:
+
+- Dim fluorescent lighting
+- Warm house lights
+- Cold outdoor lights
+- Police headlights
+- Flashlight
+- Fog
+- Night shadows
+- Wet asphalt reflections
+- Natural light falloff
+
+Do not use excessive bloom.
+
+Do not use exaggerated neon colors.
+
+Do not use unrealistic red lighting everywhere.
+
+Do not make every room completely black.
+
+Lighting must support navigation, realism, and horror atmosphere.
+
+15. CROSS-PLATFORM DESIGN
+
+The game must support Android and Desktop.
+
+ANDROID
+
+The Android game must:
+
+- Run in landscape orientation only
+- Support touch controls
+- Support fullscreen gameplay
+- Hide unnecessary browser UI when running as an APK
+- Avoid portrait layouts
+- Use optimized textures
+- Use efficient 3D geometry
+- Avoid excessive memory usage
+- Maintain stable frame rates
+- Support appropriate screen resolutions
+- Scale UI correctly for different aspect ratios
+- Handle pause and resume lifecycle correctly
+
+The game must be tested on low-end Android devices.
+
+DESKTOP
+
+The desktop game must:
+
+- Support landscape display
+- Support keyboard and mouse
+- Support fullscreen mode
+- Support windowed mode
+- Use proper mouse capture during gameplay
+- Release mouse capture in menus
+- Support configurable sensitivity
+- Provide appropriate graphics settings
+- Use desktop-quality rendering where hardware allows
+
+RESPONSIVE GAME UI
+
+Do not make the game UI responsive like a website.
+
+Instead, implement proper game UI scaling.
+
+The game must maintain consistent proportions and readable text across different screen sizes.
+
+Use safe areas and proper touch-control placement.
+
+16. WEB TECHNOLOGY WITHOUT WEBSITE DESIGN
+
+The game may be implemented using HTML, CSS, JavaScript, Three.js, or other compatible web technologies.
+
+However, the result must behave like a real game.
+
+The HTML and CSS are implementation technologies only.
+
+They must not dictate a website-like visual design.
+
+Use:
+
+- Fullscreen game rendering
+- Real-time 3D scene
+- Game state management
+- Player controller
+- Scene transitions
+- Input management
+- Audio management
+- Game-style UI
+- Save system
+- Asset loading
+- Interaction logic
+
+The game must not resemble a web page.
+
+Do not create a landing page.
+
+Do not create website navigation.
+
+Do not create website sections.
+
+Do not create a browser-style interface.
+
+Do not use website cards for the main menu.
+
+The game should occupy the screen like a standalone title.
+
+17. MEDIAN.CO AND ANDROID APK
+
+The project must be compatible with the workflow of publishing a private web build and converting it into an Android APK using Median.co.
+
+The website URL is an implementation and packaging requirement, not the game's public identity.
+
+Do not build the game as a public website product.
+
+Do not add a website landing page.
+
+Do not add advertisements.
+
+Do not add pricing.
+
+Do not add website branding.
+
+Do not add unnecessary external navigation.
+
+Prepare the game for private-link hosting and subsequent Android APK packaging.
+
+Before implementation, verify the actual Median.co requirements for:
+
+- Web URL compatibility
+- HTTPS
+- Fullscreen support
+- Landscape orientation
+- Touch controls
+- WebGL support
+- Asset loading
+- Audio playback
+- Android lifecycle
+- Offline behavior
+- APK configuration
+
+Do not assume every browser feature works identically inside an Android WebView.
+
+If the game requires internet access to load assets, document that limitation.
+
+If offline support is required, package the essential assets locally and implement appropriate caching or asset management.
+
+The game must not depend on a public website landing page.
+
+18. GAME ARCHITECTURE
+
+Before implementation:
+
+Inspect the existing project structure.
+
+Identify:
+
+- Framework
+- Rendering engine
+- Existing assets
+- Input system
+- Scene system
+- Audio system
+- Storage system
+- Build workflow
+- Android packaging requirements
+
+Do not replace the existing architecture unnecessarily.
+
+Create a professional game architecture with separate systems for:
+
+- Game State
+- Main Menu
+- Loading
+- Story Introduction
+- Player Controller
+- Camera
+- Interaction
+- Investigation
+- Evidence
+- Inventory
+- Dialogue
+- Puzzle
+- Audio
+- Lighting
+- Scene Management
+- Save and Load
+- Settings
+- Mobile Controls
+- Desktop Controls
+
+Avoid a single giant source file containing all game logic.
+
+Use clean, maintainable, reusable code.
+
+19. PERFORMANCE AND QUALITY
+
+Prioritize:
+
+- Stable frame rate
+- Efficient geometry
+- Optimized textures
+- Controlled draw calls
+- Appropriate lighting
+- Collision optimization
+- Asset reuse
+- Level management
+- Mobile memory limits
+- Desktop scalability
+
+Use texture resolution according to asset importance.
+
+Use level of detail or simplified distant geometry where appropriate.
+
+Use baked lighting or other efficient techniques when real-time lighting becomes too expensive.
+
+Do not sacrifice the core visual direction for performance.
+
+Instead, optimize intelligently.
+
+20. FINAL GAME QUALITY
+
+The final game must include:
+
+- Original story
+- Complete narrative introduction
+- Functional main menu
+- New Game
+- Continue
+- Load Game
+- Settings
+- Pause Menu
+- First-person controller
+- Driving sequence
+- Realistic environment
+- Investigation system
+- Evidence collection
+- Dialogue
+- Functional puzzles
+- Environmental horror
+- Sound design
+- Lighting
+- Multiple endings
+- Save system
+- Android controls
+- Desktop controls
+- Landscape orientation
+- Private web deployment compatibility
+- Median.co APK workflow compatibility
+
+Do not present a static mockup as a completed game.
+
+Do not create fake interactions.
+
+Do not use placeholder primitive models as finished assets.
+
+Do not claim that the game is complete if the core systems are missing.
+
+21. DEVELOPMENT WORKFLOW
+
+Develop the game in professional stages.
+
+Stage 1:
+Inspect the existing project and establish a technical plan.
+
+Stage 2:
+Implement the game architecture, player controller, camera, and landscape display.
+
+Stage 3:
+Create the game menu, loading sequence, and narrative introduction.
+
+Stage 4:
+Implement the first playable driving sequence.
+
+Stage 5:
+Build the police station, village, railway station, and investigation environments.
+
+Stage 6:
+Implement the evidence, notebook, dialogue, and puzzle systems.
+
+Stage 7:
+Create the complete narrative progression and horror events.
+
+Stage 8:
+Implement the endings, save system, and settings.
+
+Stage 9:
+Polish graphics, textures, lighting, audio, and animations.
+
+Stage 10:
+Optimize for Android and desktop.
+
+Stage 11:
+Test the game thoroughly.
+
+Stage 12:
+Prepare the private web deployment and Median.co APK workflow.
+
+At every stage, preserve the original art direction and narrative quality.
+
+FINAL DIRECTIVE
+
+Create KIETA KIROKU as a real, original, immersive Japanese psychological horror game.
+
+The visual style must combine realistic HD textures with controlled low-poly geometry.
+
+The environment must feel authentic.
+
+The characters must feel human.
+
+The story must feel mysterious.
+
+The gameplay must feel meaningful.
+
+The UI must feel like a professional game.
+
+The Android version must be landscape-only.
+
+The desktop version must support proper game controls.
+
+The project must be suitable for private web hosting and Median.co APK packaging.
+
+Never turn the game into a website template.
+
+Never use generic cartoon horror assets.
+
+Never use AI slop storytelling.
+
+Never compromise the creative direction.
+
+Build a coherent, professional, playable horror game.
+
+Begin by inspecting the existing implementation plan and project architecture.
+
+Then create a detailed development plan and implement the game progressively.
