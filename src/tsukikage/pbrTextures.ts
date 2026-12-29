@@ -205,6 +205,44 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform int uPass;
   uniform float uSeed;
   uniform float uTexelSize;
+  uniform sampler2D tData;
+
+  vec2 encode16(float v) {
+    float scaled = clamp(v, 0.0, 1.0) * 65535.0;
+    float hi = floor(scaled / 256.0);
+    float lo = floor(scaled - hi * 256.0 + 0.5);
+    if (lo >= 256.0) {
+      hi = min(255.0, hi + 1.0);
+      lo = 0.0;
+    }
+    return vec2(hi, lo) / 255.0;
+  }
+
+  float decode16(vec2 enc) {
+    float hi = floor(enc.x * 255.0 + 0.5);
+    float lo = floor(enc.y * 255.0 + 0.5);
+    return (hi * 256.0 + lo) / 65535.0;
+  }
+
+  // Decode exact signed height from [-0.5, 1.5] range stored in RG
+  float sampleHeight(vec2 uv) {
+    return decode16(texture2D(tData, fract(uv)).rg) * 2.0 - 0.5;
+  }
+
+  float recipeNormStr(int r) {
+    if (r == 0) return 3.2;
+    if (r == 1) return 2.8;
+    if (r == 2) return 1.8;
+    if (r == 3) return 2.6;
+    if (r == 4) return 2.4;
+    if (r == 5) return 3.8;
+    if (r == 6) return 3.0;
+    if (r == 7) return 2.9;
+    if (r == 8) return 1.6;
+    if (r == 9) return 3.8;
+    if (r == 10) return 3.4;
+    return 2.0;
+  }
 
   // Deterministic 2D hash wrapped strictly on integer lattice period per
   vec2 hash22p(vec2 p, float per) {
@@ -570,39 +608,46 @@ const FRAGMENT_SHADER = /* glsl */ `
       return;
     }
 
+    // uPass == 5: Pre-pass packing 16-bit signed height [-0.5, 1.5] in RG, rough in B, metal in A
+    if (uPass == 5) {
+      Surf s = evalRecipe(uv);
+      float hNorm = clamp((s.h + 0.5) * 0.5, 0.0, 1.0);
+      gl_FragColor = vec4(encode16(hNorm), clamp(s.rough, 0.04, 1.0), clamp(s.metal, 0.0, 1.0));
+      return;
+    }
+
     if (uPass == 1) {
-      // Central-difference tangent-space normal from seamless height field
+      // Central-difference tangent-space normal from cached 16-bit height buffer
       float e = uTexelSize;
-      Surf sC = evalRecipe(uv);
-      float hL = evalRecipe(fract(uv - vec2(e, 0.0))).h;
-      float hR = evalRecipe(fract(uv + vec2(e, 0.0))).h;
-      float hD = evalRecipe(fract(uv - vec2(0.0, e))).h;
-      float hU = evalRecipe(fract(uv + vec2(0.0, e))).h;
-      float dX = (hL - hR) * sC.normStr * 3.0;
-      float dY = (hD - hU) * sC.normStr * 3.0;
+      float hL = sampleHeight(uv - vec2(e, 0.0));
+      float hR = sampleHeight(uv + vec2(e, 0.0));
+      float hD = sampleHeight(uv - vec2(0.0, e));
+      float hU = sampleHeight(uv + vec2(0.0, e));
+      float nStr = recipeNormStr(uRecipe) * 3.0;
+      float dX = (hL - hR) * nStr;
+      float dY = (hD - hU) * nStr;
       vec3 n = normalize(vec3(dX, dY, 1.0));
       gl_FragColor = vec4(n * 0.5 + 0.5, 1.0);
       return;
     }
 
     if (uPass == 2) {
-      Surf s = evalRecipe(uv);
-      float r = clamp(s.rough, 0.04, 1.0);
+      float r = clamp(texture2D(tData, uv).b, 0.04, 1.0);
       gl_FragColor = vec4(vec3(r), 1.0);
       return;
     }
 
     if (uPass == 3) {
-      // Multi-tap height cavity ambient occlusion (8 neighbors × 2 radii)
-      float hC = evalRecipe(uv).h;
+      // Multi-tap height cavity ambient occlusion (8 neighbors × 2 radii) from cached height buffer
+      float hC = sampleHeight(uv);
       float occ = 0.0;
       float r1 = uTexelSize * 2.5;
       float r2 = uTexelSize * 6.5;
       for (int i = 0; i < 8; i++) {
         float ang = float(i) * 0.78539816;
         vec2 dir = vec2(cos(ang), sin(ang));
-        float h1 = evalRecipe(fract(uv + dir * r1)).h;
-        float h2 = evalRecipe(fract(uv + dir * r2)).h;
+        float h1 = sampleHeight(uv + dir * r1);
+        float h2 = sampleHeight(uv + dir * r2);
         occ += clamp((h1 - hC) * 2.4, 0.0, 1.0);
         occ += clamp((h2 - hC) * 1.4, 0.0, 1.0) * 0.65;
       }
@@ -612,8 +657,7 @@ const FRAGMENT_SHADER = /* glsl */ `
     }
 
     // uPass == 4: metalness map
-    Surf s = evalRecipe(uv);
-    float m = clamp(s.metal, 0.0, 1.0);
+    float m = clamp(texture2D(tData, uv).a, 0.0, 1.0);
     gl_FragColor = vec4(vec3(m), 1.0);
   }
 `;
@@ -646,6 +690,7 @@ export class GpuPbrLibrary {
         uPass: { value: 0 },
         uSeed: { value: 1.0 },
         uTexelSize: { value: 1 / this.size },
+        tData: { value: null },
       },
       depthTest: false,
       depthWrite: false,
@@ -654,24 +699,36 @@ export class GpuPbrLibrary {
     this.quadScene.add(mesh);
   }
 
-  private renderPass(recipe: PbrRecipeInfo, passIndex: number, isColor: boolean): THREE.WebGLRenderTarget {
+  private renderPass(
+    recipe: PbrRecipeInfo,
+    passIndex: number,
+    isColor: boolean,
+    nearest = false,
+    dataTex: THREE.Texture | null = null,
+  ): THREE.WebGLRenderTarget {
+    const useMipmaps = !nearest && !this.isSoftwareGl;
     const rt = new THREE.WebGLRenderTarget(this.size, this.size, {
       wrapS: THREE.RepeatWrapping,
       wrapT: THREE.RepeatWrapping,
-      minFilter: this.isSoftwareGl ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter,
-      magFilter: THREE.LinearFilter,
-      generateMipmaps: !this.isSoftwareGl,
+      minFilter: nearest
+        ? THREE.NearestFilter
+        : useMipmaps
+          ? THREE.LinearMipmapLinearFilter
+          : THREE.LinearFilter,
+      magFilter: nearest ? THREE.NearestFilter : THREE.LinearFilter,
+      generateMipmaps: useMipmaps,
       depthBuffer: false,
       stencilBuffer: false,
       type: THREE.UnsignedByteType,
     });
     rt.texture.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    rt.texture.anisotropy = this.aniso;
+    rt.texture.anisotropy = nearest ? 1 : this.aniso;
 
     this.quadMat.uniforms.uRecipe.value = recipe.shaderIndex;
     this.quadMat.uniforms.uPass.value = passIndex;
     this.quadMat.uniforms.uSeed.value = recipe.seed;
     this.quadMat.uniforms.uTexelSize.value = 1 / this.size;
+    this.quadMat.uniforms.tData.value = dataTex;
 
     const prevTarget = this.renderer.getRenderTarget();
     const prevAutoClear = this.renderer.autoClear;
@@ -690,17 +747,21 @@ export class GpuPbrLibrary {
     if (cached) return cached;
 
     const info = PBR_RECIPES.find((r) => r.id === id) ?? PBR_RECIPES[0];
-    const albedoRt = this.renderPass(info, 0, true);
-    const normalRt = this.renderPass(info, 1, false);
-    const roughRt = this.renderPass(info, 2, false);
-    const aoRt = this.renderPass(info, 3, false);
+    // Pre-pass: compute heavy GLSL noise once into a temporary 16-bit height/rough/metal buffer
+    const dataRt = this.renderPass(info, 5, false, true, null);
+    const albedoRt = this.renderPass(info, 0, true, false, null);
+    const normalRt = this.renderPass(info, 1, false, false, dataRt.texture);
+    const roughRt = this.renderPass(info, 2, false, false, dataRt.texture);
+    const aoRt = this.renderPass(info, 3, false, false, dataRt.texture);
     const targets: THREE.WebGLRenderTarget[] = [albedoRt, normalRt, roughRt, aoRt];
 
     let metalRt: THREE.WebGLRenderTarget | undefined;
     if (info.hasMetalnessMap) {
-      metalRt = this.renderPass(info, 4, false);
+      metalRt = this.renderPass(info, 4, false, false, dataRt.texture);
       targets.push(metalRt);
     }
+    this.quadMat.uniforms.tData.value = null;
+    dataRt.dispose();
 
     const set: GpuPbrSet = {
       info,

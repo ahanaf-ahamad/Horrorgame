@@ -154,8 +154,12 @@ export class TsukikageEngine {
   private endingIndex = 0;
 
   private loadingProgress = 0;
+  private lastLoadingPct = -1;
   private loadingHint = LOADING_HINTS[0];
   private loadingDoneCb: (() => void) | null = null;
+  private cachedSlots: ReturnType<typeof listSaveSlots> = [];
+  private lastFlashPos = new THREE.Vector3(NaN, NaN, NaN);
+  private lastFlashDir = new THREE.Vector3(NaN, NaN, NaN);
 
   private dialogueQueue: DialogueLine[] = [];
   private dialogueIndex = 0;
@@ -237,6 +241,8 @@ export class TsukikageEngine {
       initialSettings.quality === 'balanced' ? 512 : 1024,
       initialSettings.quality === 'balanced' ? 512 : 1024,
     );
+    this.flashlight.shadow.autoUpdate = false;
+    this.flashlight.shadow.needsUpdate = true;
     this.flashlight.shadow.camera.near = 0.2;
     this.flashlight.shadow.camera.far = 24;
     this.flashlight.shadow.bias = -0.0005;
@@ -247,6 +253,7 @@ export class TsukikageEngine {
     this.flashlight.target = this.flashlightTarget;
 
     this.applyQualityAndBrightness();
+    this.cachedSlots = listSaveSlots();
 
     if (!this.isSoftwareGl) {
       try {
@@ -295,9 +302,38 @@ export class TsukikageEngine {
       w.flickerLights.forEach((lt) => {
         this.flickerBaseIntensities.set(lt, lt.intensity);
       });
+      // Freeze static shadow-casting lights after their initial bake so mobile GPUs don't re-render cubemaps 60×/sec
+      w.root.traverse((obj) => {
+        const light = obj as THREE.Light & {
+          castShadow?: boolean;
+          shadow?: THREE.LightShadow;
+        };
+        if (light.isLight && light.castShadow && light.shadow) {
+          light.shadow.autoUpdate = false;
+          light.shadow.needsUpdate = true;
+        }
+      });
       this.worlds.set(id, w);
     }
     return w;
+  }
+
+  private invalidateWorldShadows(): void {
+    const world = this.currentWorld;
+    if (!world) return;
+    world.root.traverse((obj) => {
+      const light = obj as THREE.Light & {
+        castShadow?: boolean;
+        shadow?: THREE.LightShadow;
+      };
+      if (light.isLight && light.castShadow && light.shadow) {
+        light.shadow.needsUpdate = true;
+      }
+    });
+    this.lastFlashPos.set(NaN, NaN, NaN);
+    if (this.flashlight.castShadow && this.flashlightSmooth > 0.05) {
+      this.flashlight.shadow.needsUpdate = true;
+    }
   }
 
   private disposeWorld(world: BuiltWorld): void {
@@ -350,6 +386,7 @@ export class TsukikageEngine {
     this.applySceneAtmosphere(id, mood);
     world.updateMood(mood, { lightsOff: this.flags.lightsOff });
     this.syncDynamicProps();
+    this.invalidateWorldShadows();
 
     this.playerPos.copy(spawnPos);
     this.velX = 0;
@@ -432,6 +469,7 @@ export class TsukikageEngine {
         refs.doorNote.visible = this.stage === 'n1_apartment' && !this.flags.readDoorNote;
       }
       apt.updateMood(this.mood, { lightsOff: this.flags.lightsOff });
+      this.invalidateWorldShadows();
     }
 
     const kon = this.worlds.get('konbini');
@@ -959,6 +997,7 @@ export class TsukikageEngine {
       if (bw?.refs.basementShadow) {
         bw.refs.basementShadow.visible = true;
         this.shadowHideTimer = 2.6;
+        this.invalidateWorldShadows();
       }
       this.startCutscene('basement_scare');
     }
@@ -1169,6 +1208,7 @@ export class TsukikageEngine {
       playtimeSeconds: this.playtimeSeconds,
       savedAt: new Date().toISOString(),
     });
+    this.cachedSlots = listSaveSlots();
     this.showNotice(`Saved to Slot ${idx + 1}.`);
     this.emitSnapshot();
   }
@@ -1187,6 +1227,7 @@ export class TsukikageEngine {
       playtimeSeconds: this.playtimeSeconds,
       savedAt: new Date().toISOString(),
     });
+    this.cachedSlots = listSaveSlots();
   }
 
   skipPrologue(): void {
@@ -1471,6 +1512,7 @@ export class TsukikageEngine {
     this.dialogueQueue = [];
     this.activeNote = null;
     this.enterScene('street', 'night', new THREE.Vector3(0, 2.2, 16), 0, -0.05);
+    this.cachedSlots = listSaveSlots();
     this.emitSnapshot();
   }
 
@@ -1524,7 +1566,7 @@ export class TsukikageEngine {
       this.settings.quality === 'balanced' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     if (!this.isSoftwareGl && this.renderer.shadowMap.type !== desiredShadowType) {
       this.renderer.shadowMap.type = desiredShadowType;
-      this.renderer.shadowMap.needsUpdate = true;
+      this.invalidateWorldShadows();
     }
 
     const desiredShadowSize = this.settings.quality === 'balanced' ? 512 : 1024;
@@ -1532,6 +1574,7 @@ export class TsukikageEngine {
       this.flashlight.shadow.mapSize.set(desiredShadowSize, desiredShadowSize);
       this.flashlight.shadow.map?.dispose();
       this.flashlight.shadow.map = null;
+      this.flashlight.shadow.needsUpdate = true;
     }
 
     if (this.postFx) {
@@ -1675,9 +1718,15 @@ export class TsukikageEngine {
       if (this.loadingProgress >= 1) {
         const cb = this.loadingDoneCb;
         this.loadingDoneCb = null;
+        this.lastLoadingPct = -1;
         cb?.();
+        return;
       }
-      this.emitSnapshot();
+      const pct = Math.round(this.loadingProgress * 100);
+      if (pct !== this.lastLoadingPct) {
+        this.lastLoadingPct = pct;
+        this.emitSnapshot();
+      }
       return;
     }
 
@@ -1751,7 +1800,10 @@ export class TsukikageEngine {
         this.shadowHideTimer -= dt;
         if (this.shadowHideTimer <= 0) {
           const bw = this.worlds.get('basement');
-          if (bw?.refs.basementShadow) bw.refs.basementShadow.visible = false;
+          if (bw?.refs.basementShadow) {
+            bw.refs.basementShadow.visible = false;
+            this.invalidateWorldShadows();
+          }
         }
       }
       if (res.shotFinished) {
@@ -1776,8 +1828,11 @@ export class TsukikageEngine {
     const apt = this.worlds.get('apartment');
     if (apt?.refs.fridgePivot) {
       const target = this.flags.fridgeOpen ? 1.15 : 0;
-      this.fridgeAngle = THREE.MathUtils.damp(this.fridgeAngle, target, 7.5, dt);
-      apt.refs.fridgePivot.rotation.y = this.fridgeAngle;
+      if (Math.abs(target - this.fridgeAngle) > 0.002) {
+        this.fridgeAngle = THREE.MathUtils.damp(this.fridgeAngle, target, 7.5, dt);
+        apt.refs.fridgePivot.rotation.y = this.fridgeAngle;
+        this.invalidateWorldShadows();
+      }
     }
 
     // Microwave countdown timer & glowing window
@@ -1804,7 +1859,10 @@ export class TsukikageEngine {
       this.shadowHideTimer -= dt;
       if (this.shadowHideTimer <= 0) {
         const bw = this.worlds.get('basement');
-        if (bw?.refs.basementShadow) bw.refs.basementShadow.visible = false;
+        if (bw?.refs.basementShadow) {
+          bw.refs.basementShadow.visible = false;
+          this.invalidateWorldShadows();
+        }
       }
     }
 
@@ -1888,6 +1946,16 @@ export class TsukikageEngine {
       this.flashlight.position.copy(_lightPos);
       _lightTarget.copy(_lightPos).addScaledVector(_fwd, 7);
       this.flashlightTarget.position.copy(_lightTarget);
+      if (
+        this.flashlight.castShadow &&
+        (_lightPos.distanceToSquared(this.lastFlashPos) > 0.0004 ||
+          _fwd.distanceToSquared(this.lastFlashDir) > 0.0001 ||
+          Number.isNaN(this.lastFlashPos.x))
+      ) {
+        this.lastFlashPos.copy(_lightPos);
+        this.lastFlashDir.copy(_fwd);
+        this.flashlight.shadow.needsUpdate = true;
+      }
     }
 
     // Narrative street triggers on Night 01 walk home
@@ -1910,10 +1978,12 @@ export class TsukikageEngine {
         const sw = this.worlds.get('street');
         if (sw?.refs.alleyShadow) {
           sw.refs.alleyShadow.visible = true;
+          this.invalidateWorldShadows();
           this.audio.playSting();
           window.setTimeout(() => {
             if (!this.disposed && this.currentWorld === sw && sw.refs.alleyShadow) {
               sw.refs.alleyShadow.visible = false;
+              this.invalidateWorldShadows();
             }
           }, 1600);
         }
@@ -2074,7 +2144,7 @@ export class TsukikageEngine {
 
   private emitSnapshot(): void {
     const { tasks, objective } = this.computeTasks();
-    const slots = listSaveSlots();
+    const slots = this.cachedSlots;
     this.onSnapshot({
       phase: this.phase,
       stage: this.stage,

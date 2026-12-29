@@ -110,10 +110,10 @@
 
 @keyframes tsuki-mist-drift {
   0% {
-    background-position: 0% 0%;
+    transform: translate3d(0, 0, 0);
   }
   100% {
-    background-position: 180px 180px;
+    transform: translate3d(180px, 180px, 0);
   }
 }
 
@@ -122,6 +122,13 @@
 }
 
 .tsuki-rain-veil {
+  overflow: hidden;
+}
+
+.tsuki-rain-veil::before {
+  content: '';
+  position: absolute;
+  inset: -180px;
   background-image: repeating-linear-gradient(
     -18deg,
     rgba(236, 232, 223, 0.03) 0px,
@@ -129,6 +136,7 @@
     transparent 1px,
     transparent 44px
   );
+  will-change: transform;
   animation: tsuki-mist-drift 18s linear infinite;
 }
 

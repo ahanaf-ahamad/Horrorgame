@@ -199,9 +199,17 @@ export function createPostFxPipeline(
     bloomPass.enabled = quality !== 'balanced' && gradePass.uniforms.uPs1Mode.value < 0.5;
   };
 
+  let lastW = width;
+  let lastH = height;
+  let lastPr = pixelRatio;
+
   return {
     composer,
     setSize: (w: number, h: number, pr: number) => {
+      if (w === lastW && h === lastH && Math.abs(pr - lastPr) < 0.001) return;
+      lastW = w;
+      lastH = h;
+      lastPr = pr;
       composer.setPixelRatio(pr);
       composer.setSize(w, h);
       bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));

@@ -61,6 +61,37 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [c, ctx];
 }
 
+function addSpeckle(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  count: number,
+  rng: () => number,
+  szX: number,
+  szY: number,
+  drawDot: (px: number, py: number, data: Uint8ClampedArray, idx: number) => void,
+): void {
+  const img = ctx.getImageData(0, 0, w, h);
+  const data = img.data;
+  for (let i = 0; i < count; i++) {
+    const px = Math.floor(rng() * w);
+    const py = Math.floor(rng() * h);
+    for (let dy = 0; dy < szY && py + dy < h; dy++) {
+      for (let dx = 0; dx < szX && px + dx < w; dx++) {
+        drawDot(px + dx, py + dy, data, ((py + dy) * w + (px + dx)) * 4);
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+function blendPixel(data: Uint8ClampedArray, idx: number, r: number, g: number, b: number, a: number): void {
+  const inv = 1 - a;
+  data[idx] = Math.round(data[idx] * inv + r * a);
+  data[idx + 1] = Math.round(data[idx + 1] * inv + g * a);
+  data[idx + 2] = Math.round(data[idx + 2] * inv + b * a);
+}
+
 export function createTsukikageTextures(
   maxAnisotropy: number,
   isSoftwareGl: boolean,
@@ -96,8 +127,8 @@ export function createTsukikageTextures(
     return tex;
   };
 
-  // 1. Asphalt Road (aggregate + tire wear + subtle damp patches + hairline cracks)
-  const asphalt = ((): PbrTextureSet => {
+  // 1. Asphalt Road (lazy fallback — GPU PBR replaces this when WebGL PBR is active)
+  const buildAsphalt = (): PbrTextureSet => {
     const s = mainSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
@@ -129,19 +160,30 @@ export function createTsukikageTextures(
       rctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
 
-    // Fine stone aggregate speckle
+    // Fine stone aggregate speckle via ImageData
     const count = isSoftwareGl ? 6000 : 28000;
+    const cImg = ctx.getImageData(0, 0, s, s);
+    const bImg = bctx.getImageData(0, 0, s, s);
     for (let i = 0; i < count; i++) {
-      const x = Math.floor(rng() * s);
-      const y = Math.floor(rng() * s);
+      const px = Math.floor(rng() * s);
+      const py = Math.floor(rng() * s);
       const v = Math.floor(28 + rng() * 58);
-      const sz = rng() > 0.85 ? 2 : 1;
-      ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
-      ctx.fillRect(x, y, sz, sz);
       const bv = Math.floor(90 + rng() * 90);
-      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
-      bctx.fillRect(x, y, sz, sz);
+      const sz = rng() > 0.85 ? 2 : 1;
+      for (let dy = 0; dy < sz && py + dy < s; dy++) {
+        for (let dx = 0; dx < sz && px + dx < s; dx++) {
+          const idx = ((py + dy) * s + (px + dx)) * 4;
+          cImg.data[idx] = v;
+          cImg.data[idx + 1] = v + 1;
+          cImg.data[idx + 2] = v + 3;
+          bImg.data[idx] = bv;
+          bImg.data[idx + 1] = bv;
+          bImg.data[idx + 2] = bv;
+        }
+      }
     }
+    ctx.putImageData(cImg, 0, 0);
+    bctx.putImageData(bImg, 0, 0);
 
     // Hairline cracks
     ctx.strokeStyle = 'rgba(12,13,16,0.55)';
@@ -170,7 +212,7 @@ export function createTsukikageTextures(
       bumpMap: reg(b, false, 1, 1),
       roughnessMap: reg(r, false, 1, 1),
     };
-  })();
+  };
 
   // 2. Concrete Sidewalk paving slabs
   const sidewalk = ((): PbrTextureSet => {
@@ -194,13 +236,10 @@ export function createTsukikageTextures(
         bctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
       }
     }
-    for (let i = 0; i < (isSoftwareGl ? 3000 : 12000); i++) {
-      const x = rng() * s;
-      const y = rng() * s;
-      const d = rng() > 0.5 ? 'rgba(60,58,54,0.16)' : 'rgba(210,208,200,0.14)';
-      ctx.fillStyle = d;
-      ctx.fillRect(x, y, 2, 2);
-    }
+    addSpeckle(ctx, s, s, isSoftwareGl ? 3000 : 12000, rng, 2, 2, (_px, _py, data, idx) => {
+      if (rng() > 0.5) blendPixel(data, idx, 60, 58, 54, 0.16);
+      else blendPixel(data, idx, 210, 208, 200, 0.14);
+    });
     ctx.strokeStyle = '#53524d';
     ctx.lineWidth = 4;
     bctx.strokeStyle = '#202020';
@@ -252,8 +291,8 @@ export function createTsukikageTextures(
     return reg(c, true, 1, 1);
   })();
 
-  // 4. Danchi Weathered Beige Concrete (images__3__770ff3ea.jpeg)
-  const danchiConcrete = ((): PbrTextureSet => {
+  // 4. Danchi Weathered Beige Concrete (lazy fallback)
+  const buildDanchiConcrete = (): PbrTextureSet => {
     const s = mainSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
@@ -300,18 +339,31 @@ export function createTsukikageTextures(
       ctx.stroke();
     }
 
-    // Fine mineral grain
-    for (let i = 0; i < (isSoftwareGl ? 3000 : 16000); i++) {
-      const x = rng() * s;
-      const y = rng() * s;
+    // Fine mineral grain via ImageData
+    const dcImg = ctx.getImageData(0, 0, s, s);
+    const dbImg = bctx.getImageData(0, 0, s, s);
+    const dcCount = isSoftwareGl ? 3000 : 16000;
+    for (let i = 0; i < dcCount; i++) {
+      const px = Math.floor(rng() * s);
+      const py = Math.floor(rng() * s);
       const dark = rng() > 0.5;
-      ctx.fillStyle = dark ? 'rgba(62,56,48,0.12)' : 'rgba(218,210,196,0.10)';
-      ctx.fillRect(x, y, 2, 2);
-      bctx.fillStyle = dark ? 'rgba(110,110,110,0.4)' : 'rgba(180,180,180,0.4)';
-      bctx.fillRect(x, y, 2, 2);
+      for (let dy = 0; dy < 2 && py + dy < s; dy++) {
+        for (let dx = 0; dx < 2 && px + dx < s; dx++) {
+          const idx = ((py + dy) * s + (px + dx)) * 4;
+          if (dark) {
+            blendPixel(dcImg.data, idx, 62, 56, 48, 0.12);
+            blendPixel(dbImg.data, idx, 110, 110, 110, 0.4);
+          } else {
+            blendPixel(dcImg.data, idx, 218, 210, 196, 0.10);
+            blendPixel(dbImg.data, idx, 180, 180, 180, 0.4);
+          }
+        }
+      }
     }
+    ctx.putImageData(dcImg, 0, 0);
+    bctx.putImageData(dbImg, 0, 0);
     return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
-  })();
+  };
 
   // 5. Old Peeling School Concrete (images__6__4aedc0f1.jpeg)
   const oldSchoolWall = ((): PbrTextureSet => {
@@ -346,15 +398,15 @@ export function createTsukikageTextures(
       ctx.fillStyle = g;
       ctx.fillRect(x, 0, w, h);
     }
-    for (let i = 0; i < (isSoftwareGl ? 2500 : 12000); i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(40,42,38,0.14)' : 'rgba(235,238,232,0.12)';
-      ctx.fillRect(rng() * s, rng() * s, 2, 2);
-    }
+    addSpeckle(ctx, s, s, isSoftwareGl ? 2500 : 12000, rng, 2, 2, (_px, _py, data, idx) => {
+      if (rng() > 0.5) blendPixel(data, idx, 40, 42, 38, 0.14);
+      else blendPixel(data, idx, 235, 238, 232, 0.12);
+    });
     return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
   })();
 
-  // 6. Rusted Corrugated Blue-Grey Sheet Metal (images__9__e9997a89.jpeg)
-  const rustedMetal = ((): PbrTextureSet => {
+  // 6. Rusted Corrugated Blue-Grey Sheet Metal (lazy fallback)
+  const buildRustedMetal = (): PbrTextureSet => {
     const s = fineSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
@@ -397,10 +449,10 @@ export function createTsukikageTextures(
       ctx.fillRect(x, y, w, h);
     }
     return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
-  })();
+  };
 
-  // 7. Suburban Stucco Wall (images__10__fa101935.jpeg)
-  const stuccoWall = ((): PbrTextureSet => {
+  // 7. Suburban Stucco Wall (lazy fallback)
+  const buildStuccoWall = (): PbrTextureSet => {
     const s = fineSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
@@ -409,14 +461,26 @@ export function createTsukikageTextures(
     ctx.fillRect(0, 0, s, s);
     bctx.fillStyle = '#828282';
     bctx.fillRect(0, 0, s, s);
-    for (let i = 0; i < (isSoftwareGl ? 3500 : 16000); i++) {
-      const x = rng() * s;
-      const y = rng() * s;
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(110,102,90,0.12)' : 'rgba(244,238,228,0.12)';
-      ctx.fillRect(x, y, 3, 3);
-      bctx.fillStyle = rng() > 0.5 ? 'rgba(60,60,60,0.35)' : 'rgba(195,195,195,0.35)';
-      bctx.fillRect(x, y, 3, 3);
+    const scImg = ctx.getImageData(0, 0, s, s);
+    const sbImg = bctx.getImageData(0, 0, s, s);
+    const scCount = isSoftwareGl ? 3500 : 16000;
+    for (let i = 0; i < scCount; i++) {
+      const px = Math.floor(rng() * s);
+      const py = Math.floor(rng() * s);
+      const dark = rng() > 0.5;
+      const bDark = rng() > 0.5;
+      for (let dy = 0; dy < 3 && py + dy < s; dy++) {
+        for (let dx = 0; dx < 3 && px + dx < s; dx++) {
+          const idx = ((py + dy) * s + (px + dx)) * 4;
+          if (dark) blendPixel(scImg.data, idx, 110, 102, 90, 0.12);
+          else blendPixel(scImg.data, idx, 244, 238, 228, 0.12);
+          if (bDark) blendPixel(sbImg.data, idx, 60, 60, 60, 0.35);
+          else blendPixel(sbImg.data, idx, 195, 195, 195, 0.35);
+        }
+      }
     }
+    ctx.putImageData(scImg, 0, 0);
+    bctx.putImageData(sbImg, 0, 0);
     // Slight grime near bottom
     const g = ctx.createLinearGradient(0, s * 0.72, 0, s);
     g.addColorStop(0, 'rgba(58,54,48,0)');
@@ -424,10 +488,10 @@ export function createTsukikageTextures(
     ctx.fillStyle = g;
     ctx.fillRect(0, s * 0.72, s, s * 0.28);
     return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
-  })();
+  };
 
-  // 8. Ceramic Kawara Roof Tiles
-  const kawaraRoof = ((): PbrTextureSet => {
+  // 8. Ceramic Kawara Roof Tiles (lazy fallback)
+  const buildKawaraRoof = (): PbrTextureSet => {
     const s = fineSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
@@ -461,7 +525,7 @@ export function createTsukikageTextures(
       }
     }
     return { map: reg(c, true, 2, 2), bumpMap: reg(b, false, 2, 2) };
-  })();
+  };
 
   // 9. Corrugated Rolling Shop Shutter (images__11__2dfa2ee2.jpeg)
   const shutterMetal = ((): PbrTextureSet => {
@@ -527,8 +591,8 @@ export function createTsukikageTextures(
     return { map: reg(c, true, 2, 2), bumpMap: reg(b, false, 2, 2) };
   })();
 
-  // 11. Warm Japanese Classroom Hardwood Floor (2308311348_JaLS_f74fa7b4.jpg)
-  const classroomWood = ((): PbrTextureSet => {
+  // 11. Warm Japanese Classroom Hardwood Floor (lazy fallback)
+  const buildClassroomWood = (): PbrTextureSet => {
     const s = mainSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
@@ -577,7 +641,7 @@ export function createTsukikageTextures(
       bumpMap: reg(b, false, 2, 2),
       roughnessMap: reg(r, false, 2, 2),
     };
-  })();
+  };
 
   // 12. Green Slate Chalkboard (day & night club version)
   const makeBoard = (night: boolean): THREE.CanvasTexture => {
@@ -645,10 +709,10 @@ export function createTsukikageTextures(
     const rng = mulberry32(1212);
     ctx.fillStyle = '#a9855a';
     ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 6500; i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(92,62,32,0.22)' : 'rgba(218,186,142,0.22)';
-      ctx.fillRect(rng() * 512, rng() * 512, 3, 2);
-    }
+    addSpeckle(ctx, 512, 512, 6500, rng, 3, 2, (_px, _py, data, idx) => {
+      if (rng() > 0.5) blendPixel(data, idx, 92, 62, 32, 0.22);
+      else blendPixel(data, idx, 218, 186, 142, 0.22);
+    });
     return reg(c, true, 2, 1);
   })();
 
@@ -668,15 +732,14 @@ export function createTsukikageTextures(
       ctx.lineTo(512, i * 256);
       ctx.stroke();
     }
-    for (let i = 0; i < 2000; i++) {
-      ctx.fillStyle = 'rgba(90,88,82,0.18)';
-      ctx.fillRect(rng() * 512, rng() * 512, 2, 2);
-    }
+    addSpeckle(ctx, 512, 512, 2000, rng, 2, 2, (_px, _py, data, idx) => {
+      blendPixel(data, idx, 90, 88, 82, 0.18);
+    });
     return reg(c, true, 3, 3);
   })();
 
-  // 15. Apartment Wallpaper
-  const wallpaper = ((): PbrTextureSet => {
+  // 15. Apartment Wallpaper (lazy fallback)
+  const buildWallpaper = (): PbrTextureSet => {
     const s = fineSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
@@ -691,15 +754,14 @@ export function createTsukikageTextures(
       bctx.fillStyle = x % 8 === 0 ? '#707070' : '#969696';
       bctx.fillRect(x, 0, 2, s);
     }
-    for (let i = 0; i < 2000; i++) {
-      ctx.fillStyle = 'rgba(90,84,74,0.06)';
-      ctx.fillRect(rng() * s, rng() * s, 2, 2);
-    }
+    addSpeckle(ctx, s, s, 2000, rng, 2, 2, (_px, _py, data, idx) => {
+      blendPixel(data, idx, 90, 84, 74, 0.06);
+    });
     return { map: reg(c, true, 2, 1), bumpMap: reg(b, false, 2, 1) };
-  })();
+  };
 
-  // 16. Woven Tatami Mat (images__5__a8ab9dc6.jpeg sleeping zone)
-  const tatami = ((): PbrTextureSet => {
+  // 16. Woven Tatami Mat (lazy fallback)
+  const buildTatami = (): PbrTextureSet => {
     const s = fineSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
@@ -718,10 +780,10 @@ export function createTsukikageTextures(
     ctx.fillRect(0, 0, 18, s);
     ctx.fillRect(s - 18, 0, 18, s);
     return { map: reg(c, true, 2, 2), bumpMap: reg(b, false, 2, 2) };
-  })();
+  };
 
-  // 17. Kitchen Subway Tile & Bath Checkerboard Tile (images__5__a8ab9dc6.jpeg)
-  const kitchenTile = ((): THREE.CanvasTexture => {
+  // 17. Kitchen Subway Tile (lazy fallback) & Bath Checkerboard Tile
+  const buildKitchenTile = (): THREE.CanvasTexture => {
     const [c, ctx] = makeCanvas(512, 512);
     ctx.fillStyle = '#d6d8d4';
     ctx.fillRect(0, 0, 512, 512);
@@ -742,7 +804,7 @@ export function createTsukikageTextures(
       }
     }
     return reg(c, true, 2, 1);
-  })();
+  };
 
   const bathChecker = ((): THREE.CanvasTexture => {
     const [c, ctx] = makeCanvas(256, 256);
@@ -757,8 +819,8 @@ export function createTsukikageTextures(
     return reg(c, true, 2, 2);
   })();
 
-  // 18. Basement Damp Raw Concrete
-  const basementConcrete = ((): PbrTextureSet => {
+  // 18. Basement Damp Raw Concrete (lazy fallback)
+  const buildBasementConcrete = (): PbrTextureSet => {
     const s = mainSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
@@ -786,14 +848,28 @@ export function createTsukikageTextures(
       ctx.lineTo(s, (s / 4) * i);
       ctx.stroke();
     }
-    for (let i = 0; i < (isSoftwareGl ? 3500 : 18000); i++) {
-      ctx.fillStyle = rng() > 0.5 ? 'rgba(20,22,20,0.22)' : 'rgba(130,136,126,0.16)';
-      ctx.fillRect(rng() * s, rng() * s, 2, 2);
-      bctx.fillStyle = rng() > 0.5 ? 'rgba(60,60,60,0.5)' : 'rgba(180,180,180,0.5)';
-      bctx.fillRect(rng() * s, rng() * s, 2, 2);
+    const bcImg = ctx.getImageData(0, 0, s, s);
+    const bbImg = bctx.getImageData(0, 0, s, s);
+    const bcCount = isSoftwareGl ? 3500 : 18000;
+    for (let i = 0; i < bcCount; i++) {
+      const px = Math.floor(rng() * s);
+      const py = Math.floor(rng() * s);
+      const dark = rng() > 0.5;
+      const bDark = rng() > 0.5;
+      for (let dy = 0; dy < 2 && py + dy < s; dy++) {
+        for (let dx = 0; dx < 2 && px + dx < s; dx++) {
+          const idx = ((py + dy) * s + (px + dx)) * 4;
+          if (dark) blendPixel(bcImg.data, idx, 20, 22, 20, 0.22);
+          else blendPixel(bcImg.data, idx, 130, 136, 126, 0.16);
+          if (bDark) blendPixel(bbImg.data, idx, 60, 60, 60, 0.5);
+          else blendPixel(bbImg.data, idx, 180, 180, 180, 0.5);
+        }
+      }
     }
+    ctx.putImageData(bcImg, 0, 0);
+    bctx.putImageData(bbImg, 0, 0);
     return { map: reg(c, true, 2, 1), bumpMap: reg(b, false, 2, 1) };
-  })();
+  };
 
   // 19. Tree Bark
   const bark = ((): PbrTextureSet => {
@@ -961,27 +1037,58 @@ export function createTsukikageTextures(
     return reg(c, true, 1, 1, false);
   })();
 
+  let _asphalt: PbrTextureSet | null = null;
+  let _danchiConcrete: PbrTextureSet | null = null;
+  let _rustedMetal: PbrTextureSet | null = null;
+  let _stuccoWall: PbrTextureSet | null = null;
+  let _kawaraRoof: PbrTextureSet | null = null;
+  let _classroomWood: PbrTextureSet | null = null;
+  let _wallpaper: PbrTextureSet | null = null;
+  let _tatami: PbrTextureSet | null = null;
+  let _kitchenTile: THREE.CanvasTexture | null = null;
+  let _basementConcrete: PbrTextureSet | null = null;
+
   return {
-    asphalt,
+    get asphalt() {
+      return (_asphalt ??= buildAsphalt());
+    },
     sidewalk,
     tenji,
-    danchiConcrete,
+    get danchiConcrete() {
+      return (_danchiConcrete ??= buildDanchiConcrete());
+    },
     oldSchoolWall,
-    rustedMetal,
-    stuccoWall,
-    kawaraRoof,
+    get rustedMetal() {
+      return (_rustedMetal ??= buildRustedMetal());
+    },
+    get stuccoWall() {
+      return (_stuccoWall ??= buildStuccoWall());
+    },
+    get kawaraRoof() {
+      return (_kawaraRoof ??= buildKawaraRoof());
+    },
     shutterMetal,
     mansionClapboard,
-    classroomWood,
+    get classroomWood() {
+      return (_classroomWood ??= buildClassroomWood());
+    },
     chalkboard,
     chalkboardNight,
     corkboard,
     ceilingTile,
-    wallpaper,
-    tatami,
-    kitchenTile,
+    get wallpaper() {
+      return (_wallpaper ??= buildWallpaper());
+    },
+    get tatami() {
+      return (_tatami ??= buildTatami());
+    },
+    get kitchenTile() {
+      return (_kitchenTile ??= buildKitchenTile());
+    },
     bathChecker,
-    basementConcrete,
+    get basementConcrete() {
+      return (_basementConcrete ??= buildBasementConcrete());
+    },
     bark,
     vendingFront,
     chochinLabel,

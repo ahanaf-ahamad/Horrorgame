@@ -46,7 +46,11 @@ function withUv1<T extends THREE.BufferGeometry>(geo: T, sx = 1, sy = 1): T {
   return geo;
 }
 
-function makeLayeredPine(seed: number, barkMat: THREE.Material): THREE.Group {
+function makeLayeredPine(
+  seed: number,
+  barkMat: THREE.Material,
+  needleMats: THREE.Material[],
+): THREE.Group {
   const g = new THREE.Group();
   const h = 5.4 + ((seed * 17) % 24) * 0.1;
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.2, h * 0.62, 7), barkMat);
@@ -54,18 +58,12 @@ function makeLayeredPine(seed: number, barkMat: THREE.Material): THREE.Group {
   trunk.castShadow = true;
   g.add(trunk);
 
-  const needleColors = [0x1c2d20, 0x223826, 0x18271b];
   const tiers = 5;
   for (let i = 0; i < tiers; i++) {
     const t = i / (tiers - 1);
     const rad = 1.65 - t * 1.05;
     const ch = 1.35 - t * 0.32;
-    const tierMat = new THREE.MeshStandardMaterial({
-      color: needleColors[i % needleColors.length],
-      roughness: 0.92,
-      flatShading: true,
-    });
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, ch, 8), tierMat);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, ch, 8), needleMats[i % needleMats.length]);
     cone.position.y = h * 0.38 + i * 0.72;
     cone.rotation.y = seed + i * 0.65;
     cone.castShadow = true;
@@ -75,7 +73,11 @@ function makeLayeredPine(seed: number, barkMat: THREE.Material): THREE.Group {
   return g;
 }
 
-function makeStreetTree(seed: number, barkMat: THREE.Material): THREE.Group {
+function makeStreetTree(
+  seed: number,
+  barkMat: THREE.Material,
+  leafMats: THREE.Material[],
+): THREE.Group {
   const g = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 2.8, 7), barkMat);
   trunk.position.y = 1.4;
@@ -91,7 +93,6 @@ function makeStreetTree(seed: number, barkMat: THREE.Material): THREE.Group {
   });
 
   // Layered multi-cluster canopy (less puff-ball than a single dodecahedron)
-  const leafPalette = [0x2a3f28, 0x344c30, 0x233522];
   const offsets: [number, number, number, number][] = [
     [0, 3.65, 0, 1.05],
     [-0.65, 3.25, 0.28, 0.78],
@@ -101,12 +102,7 @@ function makeStreetTree(seed: number, barkMat: THREE.Material): THREE.Group {
     [0.1, 4.2, 0.08, 0.66],
   ];
   offsets.forEach(([ox, oy, oz, r], i) => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: leafPalette[i % leafPalette.length],
-      roughness: 0.9,
-      flatShading: true,
-    });
-    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), leafMats[i % leafMats.length]);
     m.scale.set(1.12, 0.74, 1.05);
     m.position.set(ox, oy, oz);
     m.rotation.set(seed * 0.2 + i, seed + i * 0.9, 0);
@@ -117,7 +113,14 @@ function makeStreetTree(seed: number, barkMat: THREE.Material): THREE.Group {
   return g;
 }
 
-function makeDetailedUtilityPole(hasTransformer: boolean, concreteMat: THREE.Material, metalMat: THREE.Material): THREE.Group {
+function makeDetailedUtilityPole(
+  hasTransformer: boolean,
+  concreteMat: THREE.Material,
+  metalMat: THREE.Material,
+  pegGeo: THREE.BufferGeometry,
+  insGeo: THREE.BufferGeometry,
+  insMat: THREE.Material,
+): THREE.Group {
   const g = new THREE.Group();
   const pole = new THREE.Mesh(withUv1(new THREE.CylinderGeometry(0.11, 0.165, 9.6, 10), 1, 3), concreteMat);
   pole.position.y = 4.8;
@@ -125,16 +128,15 @@ function makeDetailedUtilityPole(hasTransformer: boolean, concreteMat: THREE.Mat
   pole.receiveShadow = true;
   g.add(pole);
 
-  // Steel climbing step bolts alternating up the side
+  // Steel climbing step bolts alternating up the side (shared geometry)
   for (let y = 2.4; y <= 7.8; y += 0.55) {
     const side = Math.round(y * 2) % 2 === 0 ? 1 : -1;
-    const peg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.025), metalMat);
+    const peg = new THREE.Mesh(pegGeo, metalMat);
     peg.position.set(side * 0.16, y, 0);
     g.add(peg);
   }
 
-  // Dual steel crossarms with ceramic pin insulators
-  const insMat = new THREE.MeshStandardMaterial({ color: 0xe6e4de, roughness: 0.25, metalness: 0.1 });
+  // Dual steel crossarms with ceramic pin insulators (shared geometry & material)
   [8.95, 8.1].forEach((ay, idx) => {
     const w = idx === 0 ? 1.85 : 1.45;
     const arm = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, 0.09), metalMat);
@@ -142,7 +144,7 @@ function makeDetailedUtilityPole(hasTransformer: boolean, concreteMat: THREE.Mat
     arm.castShadow = true;
     g.add(arm);
     [-w * 0.42, 0, w * 0.42].forEach((ix) => {
-      const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.14, 8), insMat);
+      const ins = new THREE.Mesh(insGeo, insMat);
       ins.position.set(ix, ay + 0.09, 0);
       g.add(ins);
     });
@@ -296,6 +298,7 @@ export function buildStreetRebuild(
   mailbox.position.set(-2.3, 1.25, 26.45);
   danchiGroup.add(mailbox);
 
+  const picketPositions: [number, number, number][] = [];
   for (let fl = 1; fl <= 3; fl++) {
     const fy = fl * 2.85;
     const slab = new THREE.Mesh(withUv1(new THREE.BoxGeometry(16.2, 0.18, 1.3), 5, 0.5), concreteMat);
@@ -308,14 +311,12 @@ export function buildStreetRebuild(
     railTop.position.set(0, fy + 1.05, 25.4);
     danchiGroup.add(railTop);
 
-    // Open vertical steel pickets instead of solid opaque parapet slab
+    // Open vertical steel pickets batched into a single InstancedMesh
     const midBar = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.04, 0.04), railMat);
     midBar.position.set(0, fy + 0.18, 25.4);
     danchiGroup.add(midBar);
     for (let px = -7.8; px <= 7.8; px += 0.65) {
-      const picket = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.92, 0.032), railMat);
-      picket.position.set(px, fy + 0.58, 25.4);
-      danchiGroup.add(picket);
+      picketPositions.push([px, fy + 0.58, 25.4]);
     }
 
     // Recessed unit doors & framed windows
@@ -337,6 +338,19 @@ export function buildStreetRebuild(
       win.position.set(dx + 1.25, fy + 1.35, 26.55);
       danchiGroup.add(win);
     });
+  }
+  if (picketPositions.length > 0) {
+    const picketGeo = new THREE.BoxGeometry(0.032, 0.92, 0.032);
+    const picketInst = new THREE.InstancedMesh(picketGeo, railMat, picketPositions.length);
+    const dummy = new THREE.Object3D();
+    picketPositions.forEach(([x, y, z], i) => {
+      dummy.position.set(x, y, z);
+      dummy.updateMatrix();
+      picketInst.setMatrixAt(i, dummy.matrix);
+    });
+    picketInst.instanceMatrix.needsUpdate = true;
+    picketInst.computeBoundingSphere();
+    danchiGroup.add(picketInst);
   }
   const stairBlock = new THREE.Mesh(withUv1(new THREE.BoxGeometry(2.6, 11.4, 1.6), 1, 3.6), concreteMat);
   stairBlock.position.set(8.6, 5.7, 26.6);
@@ -495,8 +509,11 @@ export function buildStreetRebuild(
     [3.7, 1.0, true],
     [3.7, -11.5, false],
   ];
+  const polePegGeo = new THREE.BoxGeometry(0.14, 0.025, 0.025);
+  const poleInsGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.14, 8);
+  const poleInsMat = new THREE.MeshStandardMaterial({ color: 0xe6e4de, roughness: 0.25, metalness: 0.1 });
   poleCoords.forEach(([px, pz, tr]) => {
-    const p = makeDetailedUtilityPole(tr, concreteMat, darkMetalMat);
+    const p = makeDetailedUtilityPole(tr, concreteMat, darkMetalMat, polePegGeo, poleInsGeo, poleInsMat);
     p.position.set(px, 0, pz);
     root.add(p);
   });
@@ -681,14 +698,17 @@ export function buildStreetRebuild(
   mansion.rotation.y = 0.55;
   root.add(mansion);
 
-  // Layered pine trees & street trees (no flat dodecahedron blobs!)
+  // Layered pine trees & street trees (shared materials, zero draw-call bloat)
+  const needleMats = [0x1c2d20, 0x223826, 0x18271b].map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.92, flatShading: true }),
+  );
   for (let i = 0; i < 12; i++) {
-    const pine = makeLayeredPine(i * 1.7, barkMat);
+    const pine = makeLayeredPine(i * 1.7, barkMat, needleMats);
     pine.position.set(-22 + (i % 5) * 4.5, 0, -14 - Math.floor(i / 5) * 5.2);
     root.add(pine);
   }
+  const bushMat = new THREE.MeshStandardMaterial({ color: 0x223620, roughness: 0.94, flatShading: true });
   [-5.2, -5.2, 6.2].forEach((bx, i) => {
-    const bushMat = new THREE.MeshStandardMaterial({ color: 0x223620, roughness: 0.94, flatShading: true });
     const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75 + (i % 2) * 0.2, 1), bushMat);
     bush.scale.set(1.3, 0.65, 1.1);
     bush.position.set(bx, 0.42, -11.5 - i * 2.2);
@@ -749,11 +769,14 @@ export function buildStreetRebuild(
   root.add(alleyShadow);
   refs.alleyShadow = alleyShadow;
 
-  // Multi-cluster street trees flanking street crossing
-  const st1 = makeStreetTree(1.2, barkMat);
+  // Multi-cluster street trees flanking street crossing (shared leaf materials)
+  const leafMats = [0x2a3f28, 0x344c30, 0x233522].map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }),
+  );
+  const st1 = makeStreetTree(1.2, barkMat, leafMats);
   st1.position.set(-5.8, 0, -14.2);
   root.add(st1);
-  const st2 = makeStreetTree(3.4, barkMat);
+  const st2 = makeStreetTree(3.4, barkMat, leafMats);
   st2.position.set(5.8, 0, -15.6);
   root.add(st2);
 
