@@ -113,17 +113,147 @@ function MenuButton({
   );
 }
 
-export function LoadingScreen({ progress, hint }: { progress: number; hint: string }) {
+export function LoadingScreen({
+  progress,
+  hint,
+  sceneLabel,
+  chapterLabel,
+}: {
+  progress: number;
+  hint: string;
+  sceneLabel?: string;
+  chapterLabel?: string;
+}) {
+  const clamped = Math.max(0, Math.min(1, progress));
+  const pct = Math.round(clamped * 100);
+  const ringCircumference = 2 * Math.PI * 52;
+  const ringOffset = ringCircumference * (1 - clamped);
+  const statusLine =
+    pct < 28
+      ? 'Preparing atmosphere'
+      : pct < 56
+        ? 'Shaping Suginami streets'
+        : pct < 84
+          ? 'Tuning room acoustics'
+          : sceneLabel
+            ? `Entering ${sceneLabel}`
+            : 'Opening chapter';
+
   return (
-    <div className="fixed inset-0 z-30 flex flex-col items-center justify-center bg-[#06070a] px-8 text-center">
-      <p className="font-serif text-sm tracking-[0.38em] text-[#d95d4c]">月影</p>
-      <p className="mt-5 max-w-lg font-serif text-lg leading-relaxed text-[#ece8df]/85">{hint}</p>
-      <div className="mt-9 h-[2px] w-64 max-w-[80vw] overflow-hidden bg-[#ece8df]/15">
-        <div
-          className="h-full bg-[#d95d4c] transition-transform duration-150"
-          style={{ width: '100%', transform: `scaleX(${Math.max(0.02, progress)})`, transformOrigin: 'left' }}
-        />
-      </div>
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label={`Loading ${pct}%`}
+      className="fixed inset-0 z-30 flex flex-col justify-between overflow-hidden bg-[#050608] text-[#ece8df]"
+    >
+      {/* Layered atmospheric backdrop */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_46%,rgba(217,93,76,0.12)_0%,rgba(16,20,28,0.45)_38%,rgba(5,6,8,0.98)_76%)]" />
+      <div className="tsuki-rain-veil pointer-events-none absolute inset-0 opacity-60" />
+      <div className="tsuki-grain pointer-events-none absolute inset-0 opacity-30" />
+      <div className="tsuki-vignette pointer-events-none absolute inset-0" />
+
+      {/* Top quiet editorial bar */}
+      <header className="relative z-10 flex items-center justify-between px-8 pt-7 text-xs sm:px-14 sm:pt-9">
+        <div className="flex items-center gap-2.5 tracking-[0.24em] text-[#ece8df]/55 uppercase">
+          <span>Suginami Suburb</span>
+          <span aria-hidden="true">·</span>
+          <span>{chapterLabel || 'Part I'}</span>
+        </div>
+        <div className="flex items-center gap-2.5 font-serif text-xs tracking-[0.26em] text-[#ece8df]/70">
+          <span className="text-[#d95d4c]">月影</span>
+          <span aria-hidden="true" className="text-[#ece8df]/30">·</span>
+          <span className="uppercase">After the Bell</span>
+        </div>
+      </header>
+
+      {/* Center eclipse seal & film intertitle lore note */}
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-8 text-center">
+        <div className="relative flex h-36 w-36 items-center justify-center sm:h-40 sm:w-40">
+          {/* Breathing vermilion moon halo */}
+          <div className="tsuki-eclipse-glow absolute inset-2 rounded-full bg-[radial-gradient(circle,rgba(217,93,76,0.22)_0%,rgba(217,93,76,0.06)_48%,transparent_72%)]" />
+
+          {/* Precision SVG eclipse progress ring */}
+          <svg
+            viewBox="0 0 120 120"
+            className="h-full w-full -rotate-90"
+            aria-hidden="true"
+          >
+            <circle
+              cx="60"
+              cy="60"
+              r="52"
+              fill="rgba(8,9,13,0.72)"
+              stroke="rgba(236,232,223,0.12)"
+              strokeWidth="1"
+            />
+            <circle
+              cx="60"
+              cy="60"
+              r="45"
+              fill="none"
+              stroke="rgba(236,232,223,0.07)"
+              strokeWidth="0.75"
+              strokeDasharray="2 5"
+            />
+            <circle
+              cx="60"
+              cy="60"
+              r="52"
+              fill="none"
+              stroke="#d95d4c"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeDasharray={ringCircumference}
+              strokeDashoffset={ringOffset}
+              className="transition-[stroke-dashoffset] duration-150 ease-out"
+            />
+          </svg>
+
+          {/* Inner crescent silhouette + Japanese seal */}
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+            <span className="font-serif text-2xl tracking-[0.22em] text-[#f5f2eb] drop-shadow-[0_0_12px_rgba(217,93,76,0.35)] sm:text-[26px]">
+              月影
+            </span>
+          </div>
+        </div>
+
+        <h2 className="mt-5 font-serif text-2xl font-medium tracking-[0.12em] text-[#f5f2eb] sm:text-3xl">
+          Tsukikage
+        </h2>
+
+        <div className="mt-5 flex max-w-xl items-center gap-4 border-l border-[#d95d4c]/65 pl-4 text-left">
+          <p className="font-serif text-sm leading-relaxed text-[#ece8df]/82 sm:text-base">
+            {hint}
+          </p>
+        </div>
+      </main>
+
+      {/* Bottom architectural loading rail */}
+      <footer className="relative z-10 px-8 pb-7 sm:px-14 sm:pb-10">
+        <div className="mb-2.5 flex items-baseline justify-between gap-4 text-xs">
+          <span className="tracking-[0.18em] text-[#ece8df]/70 uppercase">
+            {statusLine}
+          </span>
+          <span className="font-mono text-sm tabular-nums text-[#f5f2eb]">
+            {String(pct).padStart(2, '0')}%
+          </span>
+        </div>
+
+        <div className="relative h-[2px] w-full overflow-hidden bg-[#ece8df]/14">
+          <div
+            className="h-full w-full bg-gradient-to-r from-[#8f382e] via-[#d95d4c] to-[#f49f92] transition-transform duration-150 ease-out"
+            style={{
+              transform: `scaleX(${Math.max(0.01, clamped)})`,
+              transformOrigin: 'left',
+            }}
+          />
+        </div>
+
+        <div className="mt-3 flex items-center justify-between text-[11px] tracking-[0.14em] text-[#ece8df]/42">
+          <span>Headphones recommended for spatial audio</span>
+          <span className="hidden sm:inline">Press Space or E to advance story text</span>
+        </div>
+      </footer>
     </div>
   );
 }

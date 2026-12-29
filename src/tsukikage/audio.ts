@@ -16,6 +16,7 @@ export class TsukikageAudio {
   private dryBus: GainNode | null = null;
   private reverbBus: GainNode | null = null;
   private convolver: ConvolverNode | null = null;
+  private activeReverbPreset: ReverbPreset = 'outdoor';
   private reverbCache = new Map<ReverbPreset, AudioBuffer>();
 
   private ambientGain: GainNode | null = null;
@@ -36,42 +37,47 @@ export class TsukikageAudio {
   private groanTimer = 12.0;
 
   unlock(): void {
-    if (!this.ctx) {
-      const AC =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return;
-      this.ctx = new AC();
+    try {
+      if (!this.ctx) {
+        const AC =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
 
-      this.compressor = this.ctx.createDynamicsCompressor();
-      this.compressor.threshold.value = -12;
-      this.compressor.knee.value = 18;
-      this.compressor.ratio.value = 4;
-      this.compressor.attack.value = 0.008;
-      this.compressor.release.value = 0.18;
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.value = -12;
+        this.compressor.knee.value = 18;
+        this.compressor.ratio.value = 4;
+        this.compressor.attack.value = 0.008;
+        this.compressor.release.value = 0.18;
 
-      this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : this.volume;
 
-      this.dryBus = this.ctx.createGain();
-      this.dryBus.gain.value = 0.92;
+        this.dryBus = this.ctx.createGain();
+        this.dryBus.gain.value = 0.92;
 
-      this.reverbBus = this.ctx.createGain();
-      this.reverbBus.gain.value = 0.16;
+        this.reverbBus = this.ctx.createGain();
+        this.reverbBus.gain.value = 0.16;
 
-      this.convolver = this.ctx.createConvolver();
-      this.convolver.buffer = this.buildImpulseResponse('outdoor');
+        this.activeReverbPreset = this.getReverbPreset(this.activeScene);
+        this.convolver = this.ctx.createConvolver();
+        this.convolver.buffer = this.buildImpulseResponse(this.activeReverbPreset);
 
-      this.dryBus.connect(this.compressor);
-      this.reverbBus.connect(this.convolver);
-      this.convolver.connect(this.compressor);
-      this.compressor.connect(this.masterGain);
-      this.masterGain.connect(this.ctx.destination);
+        this.dryBus.connect(this.compressor);
+        this.reverbBus.connect(this.convolver);
+        this.convolver.connect(this.compressor);
+        this.compressor.connect(this.masterGain);
+        this.masterGain.connect(this.ctx.destination);
 
-      this.startAmbientBed();
-    }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => {});
+        this.startAmbientBed();
+      }
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => {});
+      }
+    } catch {
+      // Never allow browser audio restrictions to block gameplay
     }
   }
 
@@ -171,25 +177,29 @@ export class TsukikageAudio {
     upZ: number,
   ): void {
     if (!this.ctx || this.ctx.state !== 'running') return;
-    const l = this.ctx.listener;
-    const now = this.ctx.currentTime;
-    if ('positionX' in l) {
-      l.positionX.setTargetAtTime(posX, now, 0.02);
-      l.positionY.setTargetAtTime(posY, now, 0.02);
-      l.positionZ.setTargetAtTime(posZ, now, 0.02);
-      l.forwardX.setTargetAtTime(fwdX, now, 0.02);
-      l.forwardY.setTargetAtTime(fwdY, now, 0.02);
-      l.forwardZ.setTargetAtTime(fwdZ, now, 0.02);
-      l.upX.setTargetAtTime(upX, now, 0.02);
-      l.upY.setTargetAtTime(upY, now, 0.02);
-      l.upZ.setTargetAtTime(upZ, now, 0.02);
-    } else {
-      const legacy = l as AudioListener & {
-        setPosition: (x: number, y: number, z: number) => void;
-        setOrientation: (fx: number, fy: number, fz: number, ux: number, uy: number, uz: number) => void;
-      };
-      legacy.setPosition(posX, posY, posZ);
-      legacy.setOrientation(fwdX, fwdY, fwdZ, upX, upY, upZ);
+    try {
+      const l = this.ctx.listener;
+      const now = this.ctx.currentTime;
+      if ('positionX' in l) {
+        l.positionX.setTargetAtTime(posX, now, 0.02);
+        l.positionY.setTargetAtTime(posY, now, 0.02);
+        l.positionZ.setTargetAtTime(posZ, now, 0.02);
+        l.forwardX.setTargetAtTime(fwdX, now, 0.02);
+        l.forwardY.setTargetAtTime(fwdY, now, 0.02);
+        l.forwardZ.setTargetAtTime(fwdZ, now, 0.02);
+        l.upX.setTargetAtTime(upX, now, 0.02);
+        l.upY.setTargetAtTime(upY, now, 0.02);
+        l.upZ.setTargetAtTime(upZ, now, 0.02);
+      } else {
+        const legacy = l as AudioListener & {
+          setPosition: (x: number, y: number, z: number) => void;
+          setOrientation: (fx: number, fy: number, fz: number, ux: number, uy: number, uz: number) => void;
+        };
+        legacy.setPosition(posX, posY, posZ);
+        legacy.setOrientation(fwdX, fwdY, fwdZ, upX, upY, upZ);
+      }
+    } catch {
+      // Ignore transient audio listener errors
     }
   }
 
@@ -292,8 +302,23 @@ export class TsukikageAudio {
     }
     const now = this.ctx.currentTime;
     const preset = this.getReverbPreset(scene);
-    if (this.convolver && this.reverbBus) {
-      this.convolver.buffer = this.buildImpulseResponse(preset);
+    if (this.reverbBus && this.compressor) {
+      if (preset !== this.activeReverbPreset || !this.convolver) {
+        try {
+          if (this.convolver) {
+            this.reverbBus.disconnect(this.convolver);
+            this.convolver.disconnect();
+          }
+          const nextConv = this.ctx.createConvolver();
+          nextConv.buffer = this.buildImpulseResponse(preset);
+          this.reverbBus.connect(nextConv);
+          nextConv.connect(this.compressor);
+          this.convolver = nextConv;
+          this.activeReverbPreset = preset;
+        } catch {
+          // Keep previous convolver if browser rejects swap
+        }
+      }
       const wet =
         preset === 'basement'
           ? 0.44

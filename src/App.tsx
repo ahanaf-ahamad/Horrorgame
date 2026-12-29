@@ -81,6 +81,7 @@ export function App() {
   const [snap, setSnap] = useState<GameSnapshot>(() => makeInitialSnapshot());
   const [modal, setModal] = useState<null | 'save' | 'load' | 'settings' | 'credits'>(null);
   const [fadeOpacity, setFadeOpacity] = useState(0);
+  const [initError, setInitError] = useState<string | null>(null);
 
   const isTouchDevice = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -92,19 +93,26 @@ export function App() {
 
   useEffect(() => {
     if (!mountRef.current) return;
-    const engine = new TsukikageEngine(
-      mountRef.current,
-      loadSettings(),
-      (next) => {
-        setSnap(next);
-      },
-      (nextSettings) => {
-        setSettings(nextSettings);
-      },
-    );
-    engineRef.current = engine;
+    let engine: TsukikageEngine | null = null;
+    try {
+      engine = new TsukikageEngine(
+        mountRef.current,
+        loadSettings(),
+        (next) => {
+          setSnap(next);
+        },
+        (nextSettings) => {
+          setSettings(nextSettings);
+        },
+      );
+      engineRef.current = engine;
+      setInitError(null);
+    } catch (err) {
+      console.error('Failed to initialize TsukikageEngine:', err);
+      setInitError(err instanceof Error ? err.message : String(err));
+    }
     return () => {
-      engine.dispose();
+      engine?.dispose();
       engineRef.current = null;
     };
   }, []);
@@ -217,6 +225,13 @@ export function App() {
         </div>
       )}
 
+      {initError && (
+        <div className="fixed inset-x-6 bottom-6 z-[70] mx-auto max-w-xl border border-[#d95d4c]/60 bg-[#120b0c]/95 px-4 py-3 text-xs text-[#f5e6e4]">
+          <strong className="mr-2 uppercase tracking-[0.14em] text-[#d95d4c]">Engine error:</strong>
+          <span>{initError}</span>
+        </div>
+      )}
+
       {!snap.materialDebugOpen && snap.phase === 'menu' && (
         <MainMenu
           hasAnySave={snap.hasAnySave}
@@ -238,7 +253,12 @@ export function App() {
       )}
 
       {snap.phase === 'loading' && (
-        <LoadingScreen progress={snap.loadingProgress} hint={snap.loadingHint} />
+        <LoadingScreen
+          progress={snap.loadingProgress}
+          hint={snap.loadingHint}
+          sceneLabel={snap.sceneLabel}
+          chapterLabel={snap.chapterLabel}
+        />
       )}
 
       {snap.phase === 'prologue' && (

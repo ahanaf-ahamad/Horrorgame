@@ -249,17 +249,22 @@ export class TsukikageEngine {
     this.applyQualityAndBrightness();
 
     if (!this.isSoftwareGl) {
-      this.postFx = createPostFxPipeline(
-        this.renderer,
-        this.scene,
-        this.camera,
-        w,
-        h,
-        this.renderer.getPixelRatio(),
-      );
-      this.postFx.setPs1Mode(Boolean(initialSettings.ps1Mode));
-      this.postFx.setQuality(initialSettings.quality);
-      this.postFx.setMood(this.mood);
+      try {
+        this.postFx = createPostFxPipeline(
+          this.renderer,
+          this.scene,
+          this.camera,
+          w,
+          h,
+          this.renderer.getPixelRatio(),
+        );
+        this.postFx.setPs1Mode(Boolean(initialSettings.ps1Mode));
+        this.postFx.setQuality(initialSettings.quality);
+        this.postFx.setMood(this.mood);
+      } catch (err) {
+        console.warn('Post-FX disabled, falling back to direct render:', err);
+        this.postFx = null;
+      }
     }
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -1096,8 +1101,6 @@ export class TsukikageEngine {
 
   // ---- PUBLIC COMMANDS ----
   startNewGame(): void {
-    this.audio.unlock();
-    this.audio.playClick(540, 0.09);
     this.flags = {};
     this.stage = 'd1_morning';
     this.clockText = '07:12';
@@ -1112,6 +1115,8 @@ export class TsukikageEngine {
       this.prologueAccum = 0;
       this.emitSnapshot();
     });
+    this.audio.unlock();
+    this.audio.playClick(540, 0.09);
   }
 
   continueLatest(): void {
@@ -1582,7 +1587,14 @@ export class TsukikageEngine {
       _right.z,
     );
     if (this.postFx && !this.materialDebugOpen) {
-      this.postFx.render(now * 0.001);
+      try {
+        this.postFx.render(now * 0.001);
+      } catch (err) {
+        console.warn('Post-FX runtime error, switching to direct render:', err);
+        this.postFx.dispose();
+        this.postFx = null;
+        this.renderer.render(this.scene, this.camera);
+      }
     } else {
       this.renderer.render(this.scene, this.camera);
     }
@@ -1595,19 +1607,23 @@ export class TsukikageEngine {
   };
 
   private afterDraw(cb: () => void): void {
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
+    const gl = this.renderer.getContext() as Partial<WebGL2RenderingContext>;
+    if (typeof gl.fenceSync !== 'function' || typeof gl.getSyncParameter !== 'function') {
+      this.frameId = window.setTimeout(cb, 80);
+      return;
+    }
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE!, 0);
+    gl.flush?.();
     const poll = () => {
       if (this.disposed) {
-        if (sync) gl.deleteSync(sync);
+        if (sync) gl.deleteSync?.(sync);
         return;
       }
-      const st = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
+      const st = sync ? gl.getSyncParameter!(sync, gl.SYNC_STATUS!) : gl.SIGNALED;
       if (st === gl.UNSIGNALED) {
         this.frameId = window.setTimeout(poll, 5);
       } else {
-        if (sync) gl.deleteSync(sync);
+        if (sync) gl.deleteSync?.(sync);
         this.frameId = window.setTimeout(cb, 80);
       }
     };
@@ -1655,7 +1671,7 @@ export class TsukikageEngine {
     }
 
     if (this.phase === 'loading') {
-      this.loadingProgress = Math.min(1, this.loadingProgress + dt * 1.45);
+      this.loadingProgress = Math.min(1, this.loadingProgress + dt * 0.48);
       if (this.loadingProgress >= 1) {
         const cb = this.loadingDoneCb;
         this.loadingDoneCb = null;

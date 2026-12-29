@@ -96,6 +96,42 @@
   }
 }
 
+@keyframes tsuki-eclipse-pulse {
+  0%,
+  100% {
+    opacity: 0.58;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.92;
+    transform: scale(1.035);
+  }
+}
+
+@keyframes tsuki-mist-drift {
+  0% {
+    background-position: 0% 0%;
+  }
+  100% {
+    background-position: 180px 180px;
+  }
+}
+
+.tsuki-eclipse-glow {
+  animation: tsuki-eclipse-pulse 5.5s ease-in-out infinite;
+}
+
+.tsuki-rain-veil {
+  background-image: repeating-linear-gradient(
+    -18deg,
+    rgba(236, 232, 223, 0.03) 0px,
+    rgba(236, 232, 223, 0.03) 1px,
+    transparent 1px,
+    transparent 44px
+  );
+  animation: tsuki-mist-drift 18s linear infinite;
+}
+
 .tsuki-rotate-guard {
   display: none;
 }

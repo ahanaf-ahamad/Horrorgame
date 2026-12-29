@@ -36,6 +36,8 @@ export default defineConfig(() => {
         'react-dom',
         'react-dom/client',
         'lucide-react',
+        'alea',
+        'simplex-noise',
         'three',
         'three/addons/environments/RoomEnvironment.js',
         'three/addons/postprocessing/EffectComposer.js',
