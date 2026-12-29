@@ -1,0 +1,1001 @@
+import * as THREE from 'three';
+
+export interface PbrTextureSet {
+  map: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap?: THREE.CanvasTexture;
+}
+
+export interface TsukikageTextures {
+  asphalt: PbrTextureSet;
+  sidewalk: PbrTextureSet;
+  tenji: THREE.CanvasTexture;
+  danchiConcrete: PbrTextureSet;
+  oldSchoolWall: PbrTextureSet;
+  rustedMetal: PbrTextureSet;
+  stuccoWall: PbrTextureSet;
+  kawaraRoof: PbrTextureSet;
+  shutterMetal: PbrTextureSet;
+  mansionClapboard: PbrTextureSet;
+  classroomWood: PbrTextureSet;
+  chalkboard: THREE.CanvasTexture;
+  chalkboardNight: THREE.CanvasTexture;
+  corkboard: THREE.CanvasTexture;
+  ceilingTile: THREE.CanvasTexture;
+  wallpaper: PbrTextureSet;
+  tatami: PbrTextureSet;
+  kitchenTile: THREE.CanvasTexture;
+  bathChecker: THREE.CanvasTexture;
+  basementConcrete: PbrTextureSet;
+  bark: PbrTextureSet;
+  vendingFront: THREE.CanvasTexture;
+  chochinLabel: THREE.CanvasTexture;
+  signYellow1: THREE.CanvasTexture;
+  signYellow2: THREE.CanvasTexture;
+  signPharmacy: THREE.CanvasTexture;
+  signKonbini: THREE.CanvasTexture;
+  signNoParking: THREE.CanvasTexture;
+  signStop: THREE.CanvasTexture;
+  plateYellow: THREE.CanvasTexture;
+  windowCurtain: THREE.CanvasTexture;
+  contactShadow: THREE.CanvasTexture;
+  dispose: () => void;
+}
+
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  return [c, ctx];
+}
+
+export function createTsukikageTextures(
+  maxAnisotropy: number,
+  isSoftwareGl: boolean,
+): TsukikageTextures {
+  const created: THREE.CanvasTexture[] = [];
+  const mainSize = isSoftwareGl ? 512 : 1024;
+  const fineSize = isSoftwareGl ? 512 : 1024;
+  const aniso = Math.max(1, Math.min(maxAnisotropy, isSoftwareGl ? 2 : 16));
+
+  const reg = (
+    canvas: HTMLCanvasElement,
+    isColor: boolean,
+    repeatX = 1,
+    repeatY = 1,
+    wrap = true,
+  ): THREE.CanvasTexture => {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.anisotropy = aniso;
+    if (wrap) {
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+    } else {
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+    }
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    created.push(tex);
+    return tex;
+  };
+
+  // 1. Asphalt Road (aggregate + tire wear + subtle damp patches + hairline cracks)
+  const asphalt = ((): PbrTextureSet => {
+    const s = mainSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const [r, rctx] = makeCanvas(s, s);
+    const rng = mulberry32(101);
+    ctx.fillStyle = '#2d3035';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, s, s);
+    rctx.fillStyle = '#c8c8c8';
+    rctx.fillRect(0, 0, s, s);
+
+    // Subtle tonal patches
+    for (let i = 0; i < 60; i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      const rad = s * (0.04 + rng() * 0.14);
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      const dark = rng() > 0.45;
+      grad.addColorStop(0, dark ? 'rgba(18,20,24,0.22)' : 'rgba(68,72,78,0.16)');
+      grad.addColorStop(1, 'rgba(45,48,53,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+
+      const rGrad = rctx.createRadialGradient(x, y, 0, x, y, rad);
+      rGrad.addColorStop(0, dark ? 'rgba(85,85,85,0.42)' : 'rgba(220,220,220,0.25)');
+      rGrad.addColorStop(1, 'rgba(200,200,200,0)');
+      rctx.fillStyle = rGrad;
+      rctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+
+    // Fine stone aggregate speckle
+    const count = isSoftwareGl ? 6000 : 28000;
+    for (let i = 0; i < count; i++) {
+      const x = Math.floor(rng() * s);
+      const y = Math.floor(rng() * s);
+      const v = Math.floor(28 + rng() * 58);
+      const sz = rng() > 0.85 ? 2 : 1;
+      ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+      ctx.fillRect(x, y, sz, sz);
+      const bv = Math.floor(90 + rng() * 90);
+      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bctx.fillRect(x, y, sz, sz);
+    }
+
+    // Hairline cracks
+    ctx.strokeStyle = 'rgba(12,13,16,0.55)';
+    bctx.strokeStyle = 'rgba(25,25,25,0.85)';
+    for (let i = 0; i < 6; i++) {
+      let x = rng() * s;
+      let y = rng() * s;
+      ctx.lineWidth = 1 + rng() * 1.4;
+      bctx.lineWidth = 2;
+      ctx.beginPath();
+      bctx.beginPath();
+      ctx.moveTo(x, y);
+      bctx.moveTo(x, y);
+      for (let step = 0; step < 10; step++) {
+        x += (rng() - 0.5) * s * 0.08;
+        y += rng() * s * 0.07;
+        ctx.lineTo(x, y);
+        bctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      bctx.stroke();
+    }
+
+    return {
+      map: reg(c, true, 1, 1),
+      bumpMap: reg(b, false, 1, 1),
+      roughnessMap: reg(r, false, 1, 1),
+    };
+  })();
+
+  // 2. Concrete Sidewalk paving slabs
+  const sidewalk = ((): PbrTextureSet => {
+    const s = fineSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(202);
+    ctx.fillStyle = '#8b8a84';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#b0b0b0';
+    bctx.fillRect(0, 0, s, s);
+
+    const grid = 4;
+    const step = s / grid;
+    for (let gy = 0; gy < grid; gy++) {
+      for (let gx = 0; gx < grid; gx++) {
+        const shade = 128 + Math.floor((rng() - 0.5) * 18);
+        ctx.fillStyle = `rgb(${shade},${shade - 1},${shade - 5})`;
+        ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+        bctx.fillStyle = '#d4d4d4';
+        bctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+      }
+    }
+    for (let i = 0; i < (isSoftwareGl ? 3000 : 12000); i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      const d = rng() > 0.5 ? 'rgba(60,58,54,0.16)' : 'rgba(210,208,200,0.14)';
+      ctx.fillStyle = d;
+      ctx.fillRect(x, y, 2, 2);
+    }
+    ctx.strokeStyle = '#53524d';
+    ctx.lineWidth = 4;
+    bctx.strokeStyle = '#202020';
+    bctx.lineWidth = 5;
+    for (let i = 0; i <= grid; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * step, 0);
+      ctx.lineTo(i * step, s);
+      ctx.moveTo(0, i * step);
+      ctx.lineTo(s, i * step);
+      ctx.stroke();
+      bctx.beginPath();
+      bctx.moveTo(i * step, 0);
+      bctx.lineTo(i * step, s);
+      bctx.moveTo(0, i * step);
+      bctx.lineTo(s, i * step);
+      bctx.stroke();
+    }
+    return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
+  })();
+
+  // 3. Yellow Tenji tactile paving block (Seijogakuen-mae ref)
+  const tenji = ((): THREE.CanvasTexture => {
+    const s = 256;
+    const [c, ctx] = makeCanvas(s, s);
+    ctx.fillStyle = '#d5a824';
+    ctx.fillRect(0, 0, s, s);
+    ctx.strokeStyle = '#9c7712';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2, 2, s - 4, s - 4);
+    for (let y = 0; y < 5; y++) {
+      for (let x = 0; x < 5; x++) {
+        const cx = 28 + x * 50;
+        const cy = 28 + y * 50;
+        ctx.fillStyle = '#ecc54a';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#9e7810';
+        ctx.beginPath();
+        ctx.arc(cx + 2, cy + 3, 10, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e5be3b';
+        ctx.beginPath();
+        ctx.arc(cx, cy, 9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return reg(c, true, 1, 1);
+  })();
+
+  // 4. Danchi Weathered Beige Concrete (images__3__770ff3ea.jpeg)
+  const danchiConcrete = ((): PbrTextureSet => {
+    const s = mainSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(303);
+    ctx.fillStyle = '#a49b8c';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#969696';
+    bctx.fillRect(0, 0, s, s);
+
+    // Subtle rain streaks down concrete
+    for (let i = 0; i < 90; i++) {
+      const x = rng() * s;
+      const w = 3 + rng() * 14;
+      const h = s * (0.18 + rng() * 0.72);
+      const y = rng() * s * 0.35;
+      const grad = ctx.createLinearGradient(x, y, x, y + h);
+      grad.addColorStop(0, `rgba(58,54,48,${0.08 + rng() * 0.12})`);
+      grad.addColorStop(1, 'rgba(58,54,48,0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(x, y, w, h);
+    }
+
+    // Panel seam lines
+    ctx.strokeStyle = 'rgba(65,60,54,0.35)';
+    bctx.strokeStyle = 'rgba(35,35,35,0.75)';
+    ctx.lineWidth = 2;
+    bctx.lineWidth = 3;
+    for (let i = 1; i < 4; i++) {
+      const p = (s / 4) * i;
+      ctx.beginPath();
+      ctx.moveTo(0, p);
+      ctx.lineTo(s, p);
+      ctx.stroke();
+      bctx.beginPath();
+      bctx.moveTo(0, p);
+      bctx.lineTo(s, p);
+      bctx.stroke();
+    }
+    for (let i = 1; i < 4; i++) {
+      const p = (s / 4) * i;
+      ctx.beginPath();
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, s);
+      ctx.stroke();
+    }
+
+    // Fine mineral grain
+    for (let i = 0; i < (isSoftwareGl ? 3000 : 16000); i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      const dark = rng() > 0.5;
+      ctx.fillStyle = dark ? 'rgba(62,56,48,0.12)' : 'rgba(218,210,196,0.10)';
+      ctx.fillRect(x, y, 2, 2);
+      bctx.fillStyle = dark ? 'rgba(110,110,110,0.4)' : 'rgba(180,180,180,0.4)';
+      bctx.fillRect(x, y, 2, 2);
+    }
+    return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
+  })();
+
+  // 5. Old Peeling School Concrete (images__6__4aedc0f1.jpeg)
+  const oldSchoolWall = ((): PbrTextureSet => {
+    const s = mainSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(404);
+    ctx.fillStyle = '#bcc0bd';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#b4b4b4';
+    bctx.fillRect(0, 0, s, s);
+
+    // Peeling darker grey concrete under-patches
+    for (let i = 0; i < 42; i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      const w = s * (0.04 + rng() * 0.16);
+      const h = s * (0.05 + rng() * 0.18);
+      ctx.fillStyle = rng() > 0.35 ? 'rgba(84,86,82,0.52)' : 'rgba(72,82,66,0.36)';
+      ctx.fillRect(x, y, w, h);
+      bctx.fillStyle = 'rgba(55,55,55,0.65)';
+      bctx.fillRect(x, y, w, h);
+    }
+    // Water stains from top parapet
+    for (let i = 0; i < 55; i++) {
+      const x = rng() * s;
+      const w = 4 + rng() * 18;
+      const h = s * (0.2 + rng() * 0.55);
+      const g = ctx.createLinearGradient(x, 0, x, h);
+      g.addColorStop(0, 'rgba(52,58,48,0.48)');
+      g.addColorStop(1, 'rgba(52,58,48,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, w, h);
+    }
+    for (let i = 0; i < (isSoftwareGl ? 2500 : 12000); i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(40,42,38,0.14)' : 'rgba(235,238,232,0.12)';
+      ctx.fillRect(rng() * s, rng() * s, 2, 2);
+    }
+    return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
+  })();
+
+  // 6. Rusted Corrugated Blue-Grey Sheet Metal (images__9__e9997a89.jpeg)
+  const rustedMetal = ((): PbrTextureSet => {
+    const s = fineSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(505);
+    ctx.fillStyle = '#7e90a1';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, s, s);
+
+    // Vertical corrugation ribs
+    const ribs = 48;
+    const rw = s / ribs;
+    for (let i = 0; i < ribs; i++) {
+      const x = i * rw;
+      const g = ctx.createLinearGradient(x, 0, x + rw, 0);
+      g.addColorStop(0, 'rgba(30,38,48,0.28)');
+      g.addColorStop(0.5, 'rgba(215,228,238,0.22)');
+      g.addColorStop(1, 'rgba(30,38,48,0.28)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, rw, s);
+
+      const bg = bctx.createLinearGradient(x, 0, x + rw, 0);
+      bg.addColorStop(0, '#383838');
+      bg.addColorStop(0.5, '#e8e8e8');
+      bg.addColorStop(1, '#383838');
+      bctx.fillStyle = bg;
+      bctx.fillRect(x, 0, rw, s);
+    }
+    // Heavy rust streaks
+    for (let i = 0; i < 65; i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      const w = 6 + rng() * 34;
+      const h = 30 + rng() * s * 0.48;
+      const rg = ctx.createLinearGradient(x, y, x, y + h);
+      rg.addColorStop(0, 'rgba(116,54,28,0.78)');
+      rg.addColorStop(0.6, 'rgba(140,68,32,0.52)');
+      rg.addColorStop(1, 'rgba(92,42,20,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(x, y, w, h);
+    }
+    return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
+  })();
+
+  // 7. Suburban Stucco Wall (images__10__fa101935.jpeg)
+  const stuccoWall = ((): PbrTextureSet => {
+    const s = fineSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(606);
+    ctx.fillStyle = '#c8bfb0';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#828282';
+    bctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < (isSoftwareGl ? 3500 : 16000); i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(110,102,90,0.12)' : 'rgba(244,238,228,0.12)';
+      ctx.fillRect(x, y, 3, 3);
+      bctx.fillStyle = rng() > 0.5 ? 'rgba(60,60,60,0.35)' : 'rgba(195,195,195,0.35)';
+      bctx.fillRect(x, y, 3, 3);
+    }
+    // Slight grime near bottom
+    const g = ctx.createLinearGradient(0, s * 0.72, 0, s);
+    g.addColorStop(0, 'rgba(58,54,48,0)');
+    g.addColorStop(1, 'rgba(58,54,48,0.28)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, s * 0.72, s, s * 0.28);
+    return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
+  })();
+
+  // 8. Ceramic Kawara Roof Tiles
+  const kawaraRoof = ((): PbrTextureSet => {
+    const s = fineSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    ctx.fillStyle = '#33373d';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#707070';
+    bctx.fillRect(0, 0, s, s);
+    const cols = 16;
+    const rows = 12;
+    const cw = s / cols;
+    const ch = s / rows;
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const x = col * cw;
+        const y = r * ch;
+        const g = ctx.createLinearGradient(x, y, x + cw, y);
+        g.addColorStop(0, '#22262b');
+        g.addColorStop(0.5, '#4c535c');
+        g.addColorStop(1, '#20242a');
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y, cw, ch - 3);
+        ctx.fillStyle = '#181b20';
+        ctx.fillRect(x, y + ch - 4, cw, 4);
+
+        const bg = bctx.createLinearGradient(x, y, x + cw, y);
+        bg.addColorStop(0, '#303030');
+        bg.addColorStop(0.5, '#ececec');
+        bg.addColorStop(1, '#303030');
+        bctx.fillStyle = bg;
+        bctx.fillRect(x, y, cw, ch - 3);
+      }
+    }
+    return { map: reg(c, true, 2, 2), bumpMap: reg(b, false, 2, 2) };
+  })();
+
+  // 9. Corrugated Rolling Shop Shutter (images__11__2dfa2ee2.jpeg)
+  const shutterMetal = ((): PbrTextureSet => {
+    const s = fineSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(707);
+    ctx.fillStyle = '#9aa0a4';
+    ctx.fillRect(0, 0, s, s);
+    const slats = 28;
+    const sh = s / slats;
+    for (let i = 0; i < slats; i++) {
+      const y = i * sh;
+      const g = ctx.createLinearGradient(0, y, 0, y + sh);
+      g.addColorStop(0, '#cfd4d8');
+      g.addColorStop(0.65, '#8a9196');
+      g.addColorStop(1, '#4c5256');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, y, s, sh);
+
+      const bg = bctx.createLinearGradient(0, y, 0, y + sh);
+      bg.addColorStop(0, '#ededed');
+      bg.addColorStop(0.7, '#9a9a9a');
+      bg.addColorStop(1, '#262626');
+      bctx.fillStyle = bg;
+      bctx.fillRect(0, y, s, sh);
+    }
+    // Rust drip along top
+    for (let i = 0; i < 35; i++) {
+      const x = rng() * s;
+      const g = ctx.createLinearGradient(x, 0, x, s * (0.14 + rng() * 0.25));
+      g.addColorStop(0, 'rgba(110,56,28,0.6)');
+      g.addColorStop(1, 'rgba(110,56,28,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, 6 + rng() * 18, s * 0.35);
+    }
+    return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
+  })();
+
+  // 10. Meiji White Clapboard (Kurokawa Residence, images__8__997b6f08.jpeg)
+  const mansionClapboard = ((): PbrTextureSet => {
+    const s = fineSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(808);
+    ctx.fillStyle = '#dddad0';
+    ctx.fillRect(0, 0, s, s);
+    const boards = 24;
+    const bh = s / boards;
+    for (let i = 0; i < boards; i++) {
+      const y = i * bh;
+      const tone = 212 + Math.floor((rng() - 0.5) * 14);
+      ctx.fillStyle = `rgb(${tone},${tone - 3},${tone - 10})`;
+      ctx.fillRect(0, y, s, bh - 2);
+      ctx.fillStyle = '#8b877d';
+      ctx.fillRect(0, y + bh - 2, s, 2);
+
+      bctx.fillStyle = '#dcdcdc';
+      bctx.fillRect(0, y, s, bh - 2);
+      bctx.fillStyle = '#404040';
+      bctx.fillRect(0, y + bh - 2, s, 2);
+    }
+    return { map: reg(c, true, 2, 2), bumpMap: reg(b, false, 2, 2) };
+  })();
+
+  // 11. Warm Japanese Classroom Hardwood Floor (2308311348_JaLS_f74fa7b4.jpg)
+  const classroomWood = ((): PbrTextureSet => {
+    const s = mainSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const [r, rctx] = makeCanvas(s, s);
+    const rng = mulberry32(909);
+    const rows = 14;
+    const rh = s / rows;
+    ctx.fillStyle = '#b98349';
+    ctx.fillRect(0, 0, s, s);
+    rctx.fillStyle = '#707070';
+    rctx.fillRect(0, 0, s, s);
+
+    for (let row = 0; row < rows; row++) {
+      const y = row * rh;
+      const offset = (row % 2) * (s * 0.25);
+      for (let seg = -1; seg < 3; seg++) {
+        const x = seg * (s * 0.5) + offset;
+        const rr = 172 + Math.floor((rng() - 0.5) * 28);
+        const gg = 122 + Math.floor((rng() - 0.5) * 22);
+        const bb = 66 + Math.floor((rng() - 0.5) * 16);
+        ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+        ctx.fillRect(x, y, s * 0.5, rh);
+        // Wood grain lines
+        for (let g = 0; g < 6; g++) {
+          ctx.strokeStyle = `rgba(92,58,24,${0.12 + rng() * 0.14})`;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, y + (g / 6) * rh);
+          ctx.lineTo(x + s * 0.5, y + ((g + rng() * 0.4) / 6) * rh);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(70,42,18,0.55)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x, y, s * 0.5, rh);
+        bctx.fillStyle = '#c8c8c8';
+        bctx.fillRect(x + 2, y + 2, s * 0.5 - 4, rh - 4);
+        bctx.strokeStyle = '#383838';
+        bctx.lineWidth = 2;
+        bctx.strokeRect(x, y, s * 0.5, rh);
+        rctx.fillStyle = `rgb(${95 + Math.floor(rng() * 45)},${95 + Math.floor(rng() * 45)},${95 + Math.floor(rng() * 45)})`;
+        rctx.fillRect(x + 1, y + 1, s * 0.5 - 2, rh - 2);
+      }
+    }
+    return {
+      map: reg(c, true, 2, 2),
+      bumpMap: reg(b, false, 2, 2),
+      roughnessMap: reg(r, false, 2, 2),
+    };
+  })();
+
+  // 12. Green Slate Chalkboard (day & night club version)
+  const makeBoard = (night: boolean): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(1024, 384);
+    const rng = mulberry32(night ? 1112 : 1111);
+    ctx.fillStyle = night ? '#1c3028' : '#1d3c32';
+    ctx.fillRect(0, 0, 1024, 384);
+    // Chalk dust smear clouds
+    for (let i = 0; i < 48; i++) {
+      const x = rng() * 1024;
+      const y = rng() * 384;
+      const rad = 35 + rng() * 90;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, 'rgba(220,232,226,0.09)');
+      g.addColorStop(1, 'rgba(220,232,226,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    // Vertical Japanese date on right edge
+    ctx.fillStyle = 'rgba(240,242,235,0.82)';
+    ctx.font = '600 28px "Shippori Mincho", serif';
+    const dateChars = ['10', '月', '14', '日', '(火)'];
+    dateChars.forEach((ch, i) => ctx.fillText(ch, 945, 58 + i * 44));
+
+    if (night) {
+      ctx.strokeStyle = 'rgba(235,235,220,0.75)';
+      ctx.lineWidth = 3;
+      ctx.fillStyle = 'rgba(242,240,228,0.9)';
+      ctx.font = '600 32px "Shippori Mincho", serif';
+      ctx.fillText('旧黒川邸  (1998)', 64, 72);
+      ctx.font = '400 22px "DM Sans", sans-serif';
+      ctx.fillText('Day 02  —  23:30  Old Wing Gate', 64, 128);
+      ctx.fillText('Bring: Torches (x2) · Spare Pack · Survey Map', 64, 168);
+      ctx.fillStyle = 'rgba(226,118,98,0.9)';
+      ctx.fillText('Rule: Do not look back on the second floor.', 64, 224);
+      // Simple floorplan chalk sketch
+      ctx.strokeRect(610, 86, 220, 150);
+      ctx.strokeRect(610, 86, 100, 75);
+      ctx.beginPath();
+      ctx.moveTo(610, 236);
+      ctx.lineTo(540, 290);
+      ctx.moveTo(720, 236);
+      ctx.lineTo(790, 290);
+      ctx.stroke();
+      ctx.font = '400 18px "DM Sans", sans-serif';
+      ctx.fillStyle = 'rgba(235,235,220,0.78)';
+      ctx.fillText('Forest Road', 610, 314);
+    } else {
+      ctx.fillStyle = 'rgba(238,242,236,0.76)';
+      ctx.font = '500 34px "DM Sans", sans-serif';
+      ctx.fillText('Modern Folklore Seminar — Ch. 4', 70, 95);
+      ctx.font = '400 26px "DM Sans", sans-serif';
+      ctx.fillText('1. Regional Memory & Architecture', 96, 165);
+      ctx.fillText('2. Post-War Suburban Expansion', 96, 215);
+      ctx.fillText('3. Oral Records (1990–2002)', 96, 265);
+    }
+    return reg(c, true, 1, 1, false);
+  };
+  const chalkboard = makeBoard(false);
+  const chalkboardNight = makeBoard(true);
+
+  // 13. Classroom Corkboard
+  const corkboard = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(512, 512);
+    const rng = mulberry32(1212);
+    ctx.fillStyle = '#a9855a';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 6500; i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(92,62,32,0.22)' : 'rgba(218,186,142,0.22)';
+      ctx.fillRect(rng() * 512, rng() * 512, 3, 2);
+    }
+    return reg(c, true, 2, 1);
+  })();
+
+  // 14. Acoustic Ceiling Tile
+  const ceilingTile = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(512, 512);
+    const rng = mulberry32(1313);
+    ctx.fillStyle = '#d4d0c5';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#aba79c';
+    ctx.lineWidth = 4;
+    for (let i = 0; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * 256, 0);
+      ctx.lineTo(i * 256, 512);
+      ctx.moveTo(0, i * 256);
+      ctx.lineTo(512, i * 256);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 2000; i++) {
+      ctx.fillStyle = 'rgba(90,88,82,0.18)';
+      ctx.fillRect(rng() * 512, rng() * 512, 2, 2);
+    }
+    return reg(c, true, 3, 3);
+  })();
+
+  // 15. Apartment Wallpaper
+  const wallpaper = ((): PbrTextureSet => {
+    const s = fineSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(1414);
+    ctx.fillStyle = '#d6d1c6';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, s, s);
+    for (let x = 0; x < s; x += 4) {
+      ctx.fillStyle = x % 8 === 0 ? 'rgba(180,174,160,0.22)' : 'rgba(240,236,228,0.14)';
+      ctx.fillRect(x, 0, 2, s);
+      bctx.fillStyle = x % 8 === 0 ? '#707070' : '#969696';
+      bctx.fillRect(x, 0, 2, s);
+    }
+    for (let i = 0; i < 2000; i++) {
+      ctx.fillStyle = 'rgba(90,84,74,0.06)';
+      ctx.fillRect(rng() * s, rng() * s, 2, 2);
+    }
+    return { map: reg(c, true, 2, 1), bumpMap: reg(b, false, 2, 1) };
+  })();
+
+  // 16. Woven Tatami Mat (images__5__a8ab9dc6.jpeg sleeping zone)
+  const tatami = ((): PbrTextureSet => {
+    const s = fineSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(1515);
+    ctx.fillStyle = '#9aa172';
+    ctx.fillRect(0, 0, s, s);
+    for (let y = 0; y < s; y += 3) {
+      const shade = 148 + Math.floor((rng() - 0.5) * 16);
+      ctx.fillStyle = `rgb(${shade},${shade + 8},${Math.floor(shade * 0.72)})`;
+      ctx.fillRect(0, y, s, 2);
+      bctx.fillStyle = y % 6 === 0 ? '#c0c0c0' : '#6a6a6a';
+      bctx.fillRect(0, y, s, 2);
+    }
+    // Traditional dark cloth border (heri)
+    ctx.fillStyle = '#252a26';
+    ctx.fillRect(0, 0, 18, s);
+    ctx.fillRect(s - 18, 0, 18, s);
+    return { map: reg(c, true, 2, 2), bumpMap: reg(b, false, 2, 2) };
+  })();
+
+  // 17. Kitchen Subway Tile & Bath Checkerboard Tile (images__5__a8ab9dc6.jpeg)
+  const kitchenTile = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(512, 512);
+    ctx.fillStyle = '#d6d8d4';
+    ctx.fillRect(0, 0, 512, 512);
+    ctx.strokeStyle = '#a2a6a0';
+    ctx.lineWidth = 3;
+    for (let y = 0; y < 8; y++) {
+      const yy = y * 64;
+      const off = (y % 2) * 32;
+      ctx.beginPath();
+      ctx.moveTo(0, yy);
+      ctx.lineTo(512, yy);
+      ctx.stroke();
+      for (let x = -1; x < 6; x++) {
+        ctx.beginPath();
+        ctx.moveTo(x * 128 + off, yy);
+        ctx.lineTo(x * 128 + off, yy + 64);
+        ctx.stroke();
+      }
+    }
+    return reg(c, true, 2, 1);
+  })();
+
+  const bathChecker = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(256, 256);
+    const cells = 4;
+    const sz = 256 / cells;
+    for (let y = 0; y < cells; y++) {
+      for (let x = 0; x < cells; x++) {
+        ctx.fillStyle = (x + y) % 2 === 0 ? '#2b2d30' : '#dad8d0';
+        ctx.fillRect(x * sz, y * sz, sz, sz);
+      }
+    }
+    return reg(c, true, 2, 2);
+  })();
+
+  // 18. Basement Damp Raw Concrete
+  const basementConcrete = ((): PbrTextureSet => {
+    const s = mainSize;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const rng = mulberry32(1616);
+    ctx.fillStyle = '#4c4f4c';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, s, s);
+    for (let i = 0; i < 70; i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      const rad = s * (0.04 + rng() * 0.14);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, rng() > 0.35 ? 'rgba(28,32,26,0.48)' : 'rgba(92,98,86,0.22)');
+      g.addColorStop(1, 'rgba(76,79,76,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    // Formwork lines
+    ctx.strokeStyle = 'rgba(22,24,22,0.45)';
+    ctx.lineWidth = 3;
+    for (let i = 1; i < 4; i++) {
+      ctx.beginPath();
+      ctx.moveTo(0, (s / 4) * i);
+      ctx.lineTo(s, (s / 4) * i);
+      ctx.stroke();
+    }
+    for (let i = 0; i < (isSoftwareGl ? 3500 : 18000); i++) {
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(20,22,20,0.22)' : 'rgba(130,136,126,0.16)';
+      ctx.fillRect(rng() * s, rng() * s, 2, 2);
+      bctx.fillStyle = rng() > 0.5 ? 'rgba(60,60,60,0.5)' : 'rgba(180,180,180,0.5)';
+      bctx.fillRect(rng() * s, rng() * s, 2, 2);
+    }
+    return { map: reg(c, true, 2, 1), bumpMap: reg(b, false, 2, 1) };
+  })();
+
+  // 19. Tree Bark
+  const bark = ((): PbrTextureSet => {
+    const [c, ctx] = makeCanvas(256, 512);
+    const [b, bctx] = makeCanvas(256, 512);
+    const rng = mulberry32(1717);
+    ctx.fillStyle = '#473c32';
+    ctx.fillRect(0, 0, 256, 512);
+    bctx.fillStyle = '#707070';
+    bctx.fillRect(0, 0, 256, 512);
+    for (let i = 0; i < 120; i++) {
+      const x = rng() * 256;
+      const w = 3 + rng() * 9;
+      ctx.fillStyle = rng() > 0.5 ? '#2f261f' : '#5e4f42';
+      ctx.fillRect(x, 0, w, 512);
+      bctx.fillStyle = rng() > 0.5 ? '#383838' : '#b8b8b8';
+      bctx.fillRect(x, 0, w, 512);
+    }
+    return { map: reg(c, true, 1, 2), bumpMap: reg(b, false, 1, 2) };
+  })();
+
+  // 20. Japanese Vending Machine Front (images__10__fa101935.jpeg)
+  const vendingFront = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(512, 1024);
+    ctx.fillStyle = '#eef2f5';
+    ctx.fillRect(0, 0, 512, 1024);
+    // Blue/teal diagonal stripes matching ref
+    ctx.fillStyle = '#0e69a0';
+    ctx.beginPath();
+    ctx.moveTo(0, 620);
+    ctx.lineTo(512, 460);
+    ctx.lineTo(512, 1024);
+    ctx.lineTo(0, 1024);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#299c72';
+    ctx.beginPath();
+    ctx.moveTo(0, 595);
+    ctx.lineTo(512, 435);
+    ctx.lineTo(512, 465);
+    ctx.lineTo(0, 625);
+    ctx.closePath();
+    ctx.fill();
+    // Header logo
+    ctx.fillStyle = '#0e5888';
+    ctx.font = '700 42px "DM Sans", sans-serif';
+    ctx.fillText('YOKER', 36, 78);
+    // Display window frame
+    ctx.fillStyle = '#18242c';
+    ctx.fillRect(28, 104, 456, 360);
+    ctx.fillStyle = '#f8fcff';
+    ctx.fillRect(36, 112, 440, 344);
+    // 3 rows of bottles/cans
+    const drinkColors = ['#c9382e', '#1f70a8', '#2f915a', '#e8a22a', '#6d4c3d', '#3ca0c4'];
+    for (let r = 0; r < 3; r++) {
+      const sy = 132 + r * 112;
+      ctx.fillStyle = '#d4dde2';
+      ctx.fillRect(42, sy + 72, 428, 10);
+      for (let i = 0; i < 8; i++) {
+        const dx = 56 + i * 51;
+        ctx.fillStyle = drinkColors[(i + r * 2) % drinkColors.length];
+        ctx.fillRect(dx, sy + 14, 34, 56);
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.fillRect(dx + 4, sy + 22, 8, 38);
+        // Price button
+        ctx.fillStyle = r === 2 ? '#e04e3e' : '#1e7ab8';
+        ctx.fillRect(dx + 2, sy + 84, 30, 12);
+      }
+    }
+    // Pickup slot
+    ctx.fillStyle = '#20262b';
+    ctx.fillRect(58, 770, 396, 130);
+    ctx.fillStyle = '#404850';
+    ctx.fillRect(68, 782, 376, 102);
+    // Coin & bill slot panel
+    ctx.fillStyle = '#c4cfd6';
+    ctx.fillRect(320, 500, 152, 160);
+    ctx.fillStyle = '#182026';
+    ctx.fillRect(344, 534, 104, 18);
+    ctx.fillRect(374, 582, 44, 44);
+    return reg(c, true, 1, 1, false);
+  })();
+
+  // 21. Japanese Signs (images__11, seijogakuenmae, images__10)
+  const makeSign = (
+    w: number,
+    h: number,
+    bg: string,
+    fg: string,
+    lines: string[],
+    vertical = false,
+  ): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(w, h);
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(20,20,20,0.45)';
+    ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    if (vertical) {
+      const chars = lines[0].split('');
+      const step = (h - 60) / chars.length;
+      ctx.font = `700 ${Math.floor(Math.min(w * 0.62, step * 0.85))}px "Shippori Mincho", serif`;
+      chars.forEach((ch, idx) => {
+        ctx.fillText(ch, w / 2, 30 + step * (idx + 0.5));
+      });
+    } else {
+      const step = h / (lines.length + 1);
+      ctx.font = `700 ${Math.floor(Math.min(h * 0.34, w / 6.2))}px "DM Sans", sans-serif`;
+      lines.forEach((ln, idx) => ctx.fillText(ln, w / 2, step * (idx + 1)));
+    }
+    return reg(c, true, 1, 1, false);
+  };
+
+  const chochinLabel = makeSign(256, 256, '#d94828', '#1f120c', ['おでん'], true);
+  const signYellow1 = makeSign(128, 512, '#e8c426', '#181814', ['中華そば'], true);
+  const signYellow2 = makeSign(256, 256, '#e6cf3a', '#1e1c14', ['福'], false);
+  const signPharmacy = makeSign(160, 512, '#f0f0ec', '#222426', ['処方せん受付'], true);
+  const signKonbini = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(1024, 220);
+    ctx.fillStyle = '#f6f8fa';
+    ctx.fillRect(0, 0, 1024, 220);
+    ctx.fillStyle = '#1d7a5e';
+    ctx.fillRect(0, 0, 1024, 52);
+    ctx.fillStyle = '#d96e2c';
+    ctx.fillRect(0, 168, 1024, 52);
+    ctx.fillStyle = '#192228';
+    ctx.font = '700 72px "DM Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('AOBA MART   24H', 512, 112);
+    return reg(c, true, 1, 1, false);
+  })();
+  const signNoParking = makeSign(256, 128, '#288664', '#f2f5f2', ['駐車禁止', 'NO PARKING']);
+  const signStop = makeSign(256, 256, '#c42e28', '#f5f2ee', ['止まれ']);
+  const plateYellow = makeSign(256, 128, '#e8c632', '#1c1c18', ['練馬 580', '・42-18']);
+
+  // 22. Curtain fabric
+  const windowCurtain = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(256, 512);
+    ctx.fillStyle = '#dad0bc';
+    ctx.fillRect(0, 0, 256, 512);
+    for (let x = 0; x < 256; x += 28) {
+      const g = ctx.createLinearGradient(x, 0, x + 28, 0);
+      g.addColorStop(0, 'rgba(130,118,98,0.28)');
+      g.addColorStop(0.5, 'rgba(248,242,228,0.22)');
+      g.addColorStop(1, 'rgba(130,118,98,0.28)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, 0, 28, 512);
+    }
+    return reg(c, true, 1, 1);
+  })();
+
+  // 23. Soft radial contact shadow decal
+  const contactShadow = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(256, 256);
+    const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 120);
+    g.addColorStop(0, 'rgba(0,0,0,0.62)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.26)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 256);
+    return reg(c, true, 1, 1, false);
+  })();
+
+  return {
+    asphalt,
+    sidewalk,
+    tenji,
+    danchiConcrete,
+    oldSchoolWall,
+    rustedMetal,
+    stuccoWall,
+    kawaraRoof,
+    shutterMetal,
+    mansionClapboard,
+    classroomWood,
+    chalkboard,
+    chalkboardNight,
+    corkboard,
+    ceilingTile,
+    wallpaper,
+    tatami,
+    kitchenTile,
+    bathChecker,
+    basementConcrete,
+    bark,
+    vendingFront,
+    chochinLabel,
+    signYellow1,
+    signYellow2,
+    signPharmacy,
+    signKonbini,
+    signNoParking,
+    signStop,
+    plateYellow,
+    windowCurtain,
+    contactShadow,
+    dispose: () => {
+      created.forEach((t) => t.dispose());
+    },
+  };
+}

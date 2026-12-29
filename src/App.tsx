@@ -1,85 +1,79 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ENDING_A_LINES,
-  ENDING_B_LINES,
-  LOCATION_LABELS,
+  PART_ONE_END_LINES,
   PROLOGUE_LINES,
-} from './kieta/kietaData';
-import { KietaEngine } from './kieta/kietaEngine';
-import { loadKietaSettings, loadSaveSlots } from './kieta/kietaSave';
-import type { KietaSettings, KietaSnapshot } from './kieta/kietaTypes';
+  SCENE_LABELS,
+  STAGE_LABELS,
+} from './tsukikage/data';
+import { TsukikageEngine } from './tsukikage/engine';
+import { listSaveSlots, loadSettings } from './tsukikage/save';
+import type { GameSettings, GameSnapshot } from './tsukikage/types';
 import {
+  BlackStoryScreen,
   CreditsModal,
-  EndingScreen,
-  ExitScreen,
   LoadingScreen,
   MainMenu,
   PauseMenu,
-  PrologueScreen,
   RotateDeviceGuard,
   SaveLoadModal,
   SettingsModal,
-} from './kieta/components/KietaOverlays';
+} from './tsukikage/components/GameMenus';
 import {
-  DialogueBar,
-  DocumentViewer,
-  DrivingHud,
-  FinalChoiceModal,
-  InvestigationHud,
-  NotebookModal,
-  TravelModal,
-} from './kieta/components/KietaHud';
+  DialogueOverlay,
+  GameplayHud,
+  NoteViewer,
+} from './tsukikage/components/GameHud';
 
-function createInitialSnapshot(): KietaSnapshot {
-  const slots = loadSaveSlots();
+function makeInitialSnapshot(): GameSnapshot {
+  const slots = listSaveSlots();
   return {
     phase: 'menu',
+    stage: 'd1_morning',
+    scene: 'street',
+    sceneLabel: SCENE_LABELS.street,
+    chapterLabel: STAGE_LABELS.d1_morning,
+    clockText: '22:08',
+    mood: 'night',
     loadingProgress: 0,
-    loadingQuote: 'Some records are never closed.',
+    loadingHint: 'The white house by the forest has not had an electric meter since 1998.',
     prologueLine: PROLOGUE_LINES[0],
-    prologueVisibleChars: 0,
-    prologueLineIndex: 0,
-    prologueTotalLines: PROLOGUE_LINES.length,
-    prologueDone: false,
-    chapter: 1,
-    chapterTitle: 'Chapter 1 — The Arrival',
-    location: 'police',
-    locationLabel: LOCATION_LABELS.police,
-    objective: 'Examine the 2008 Case File & Line Map inside Mizunose Police Station.',
-    playtimeSeconds: 0,
-    driveProgress: 0,
-    driveSpeedKmh: 0,
-    clockText: '23:43',
-    flashlightOn: true,
-    isRunning: false,
+    prologueChars: 0,
+    prologueIndex: 0,
+    prologueTotal: PROLOGUE_LINES.length,
+    transitionTitle: '',
+    transitionLines: [],
+    transitionIndex: 0,
+    transitionChars: 0,
+    transitionReady: false,
+    tasks: [],
+    objective: '',
     prompt: null,
     subtitle: null,
     dialogueQueue: [],
     dialogueIndex: 0,
-    activeDocument: null,
-    activeChoice: null,
-    evidenceIds: [],
-    flags: {},
-    endingId: null,
-    endingStep: 0,
-    endingText: '',
-    endingTitle: 'ENDING A — THE RETURN',
-    statusToast: null,
+    activeNote: null,
+    flashlightOn: false,
+    hasFlashlight: false,
+    isSprinting: false,
+    noticeText: null,
     hasAnySave: slots.some((s) => !s.empty),
     slots,
-    anomaliesCount: 0,
+    playtimeSeconds: 0,
+    microwaveTimer: 0,
+    pointerLocked: false,
+    isEndingScreen: false,
+    endingLines: PART_ONE_END_LINES,
+    endingIndex: 0,
   };
 }
 
 export function App() {
   const mountRef = useRef<HTMLDivElement | null>(null);
-  const engineRef = useRef<KietaEngine | null>(null);
+  const engineRef = useRef<TsukikageEngine | null>(null);
 
-  const [settings, setSettings] = useState<KietaSettings>(() => loadKietaSettings());
-  const [snap, setSnap] = useState<KietaSnapshot>(() => createInitialSnapshot());
-  const [modal, setModal] = useState<
-    null | 'load' | 'save' | 'settings' | 'credits' | 'notebook' | 'travel'
-  >(null);
+  const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
+  const [snap, setSnap] = useState<GameSnapshot>(() => makeInitialSnapshot());
+  const [modal, setModal] = useState<null | 'save' | 'load' | 'settings' | 'credits'>(null);
 
   const isTouchDevice = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -91,8 +85,8 @@ export function App() {
 
   useEffect(() => {
     if (!mountRef.current) return;
-    const engine = new KietaEngine(mountRef.current, loadKietaSettings(), (nextSnap) => {
-      setSnap(nextSnap);
+    const engine = new TsukikageEngine(mountRef.current, loadSettings(), (next) => {
+      setSnap(next);
     });
     engineRef.current = engine;
     return () => {
@@ -101,41 +95,38 @@ export function App() {
     };
   }, []);
 
-  const handleSettingsChange = (next: KietaSettings) => {
+  const handleSettingsChange = (next: GameSettings) => {
     setSettings(next);
     engineRef.current?.applySettings(next);
   };
 
-  const handleDisplayMode = (mode: 'fullscreen' | 'windowed') => {
-    const next = { ...settings, displayMode: mode };
-    setSettings(next);
-    engineRef.current?.setDisplayMode(mode);
+  const handleToggleMute = () => {
+    engineRef.current?.toggleMute();
+    setSettings((prev) => ({ ...prev, muted: !prev.muted }));
   };
 
   const activeDialogue =
     snap.dialogueQueue.length > 0 ? snap.dialogueQueue[snap.dialogueIndex] : null;
-  const endingLines = snap.endingId === 'B' ? ENDING_B_LINES : ENDING_A_LINES;
 
   return (
-    <div className="relative h-[100dvh] w-[100dvw] overflow-hidden bg-[#070809] text-[#e6e2da]">
-      {/* Persistent WebGL Canvas */}
+    <div className="relative h-[100dvh] w-[100dvw] overflow-hidden bg-[#06070a] text-[#ece8df]">
+      {/* Isolated WebGL canvas container */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
-      {/* Compositor-safe subtle film grain & vignette during gameplay */}
-      {(snap.phase === 'driving' || snap.phase === 'playing') && (
+      {/* Subtle compositor-safe vignette & fine grain during active play */}
+      {(snap.phase === 'playing' || snap.phase === 'menu') && (
         <>
-          <div className="kieta-grain pointer-events-none fixed inset-0 z-10" />
-          <div className="kieta-vignette pointer-events-none fixed inset-0 z-10" />
+          <div className="tsuki-vignette pointer-events-none fixed inset-0 z-10" />
+          <div className="tsuki-grain pointer-events-none fixed inset-0 z-10" />
         </>
       )}
 
-      {/* Landscape-only guard for portrait phones */}
       <RotateDeviceGuard />
 
-      {/* Main Menu */}
       {snap.phase === 'menu' && (
         <MainMenu
           hasAnySave={snap.hasAnySave}
+          muted={settings.muted}
           onNewGame={() => {
             setModal(null);
             engineRef.current?.startNewGame();
@@ -144,126 +135,93 @@ export function App() {
             setModal(null);
             engineRef.current?.continueLatest();
           }}
-          onOpenLoad={() => setModal('load')}
-          onOpenSettings={() => setModal('settings')}
-          onOpenCredits={() => setModal('credits')}
-          onExit={() => engineRef.current?.exitGame()}
-          onHover={() => engineRef.current?.playMenuHover()}
+          onLoad={() => setModal('load')}
+          onSettings={() => setModal('settings')}
+          onCredits={() => setModal('credits')}
+          onToggleMute={handleToggleMute}
+          onHover={() => engineRef.current?.playHover()}
         />
       )}
 
-      {/* Loading Screen */}
       {snap.phase === 'loading' && (
-        <LoadingScreen progress={snap.loadingProgress} quote={snap.loadingQuote} />
+        <LoadingScreen progress={snap.loadingProgress} hint={snap.loadingHint} />
       )}
 
-      {/* Black-Screen Typewriter Prologue */}
       {snap.phase === 'prologue' && (
-        <PrologueScreen
-          line={snap.prologueLine}
-          visibleChars={snap.prologueVisibleChars}
-          lineIndex={snap.prologueLineIndex}
-          totalLines={snap.prologueTotalLines}
-          onSkip={() => engineRef.current?.skipPrologue()}
+        <BlackStoryScreen
+          title="Prologue · Suginami"
+          text={snap.prologueLine.slice(0, snap.prologueChars)}
+          index={snap.prologueIndex}
+          total={snap.prologueTotal}
+          ctaLabel="Tap or Space"
+          onAdvance={() => engineRef.current?.skipPrologue()}
         />
       )}
 
-      {/* Chapter 1 Driving HUD */}
-      {snap.phase === 'driving' && (
-        <DrivingHud
-          snap={snap}
-          showTouch={showTouch}
-          onDriveInput={(s, t) => engineRef.current?.setDriveInputs(s, t)}
-          onPause={() => engineRef.current?.pause()}
+      {snap.phase === 'transition' && (
+        <BlackStoryScreen
+          title={snap.transitionTitle}
+          text={(snap.transitionLines[snap.transitionIndex] ?? '').slice(0, snap.transitionChars)}
+          index={snap.transitionIndex}
+          total={snap.transitionLines.length}
+          ctaLabel={snap.transitionReady ? 'Continue' : 'Tap or Space'}
+          onAdvance={() => engineRef.current?.advanceTransition()}
         />
       )}
 
-      {/* First-Person Investigation HUD */}
+      {snap.phase === 'chapter_end' && (
+        <BlackStoryScreen
+          title="End of Part I"
+          text={snap.endingLines[snap.endingIndex] ?? ''}
+          index={snap.endingIndex}
+          total={snap.endingLines.length}
+          ctaLabel={
+            snap.endingIndex < snap.endingLines.length - 1 ? 'Next' : 'Return to Title'
+          }
+          onAdvance={() => engineRef.current?.advanceEnding()}
+        />
+      )}
+
       {snap.phase === 'playing' && (
-        <InvestigationHud
+        <GameplayHud
           snap={snap}
           muted={settings.muted}
           showTouch={showTouch}
+          onPointerLockRequest={() => engineRef.current?.requestPointerLock()}
           onMoveJoy={(x, y) => engineRef.current?.setTouchMove(x, y)}
+          onLookDrag={(dx, dy) => engineRef.current?.addTouchLook(dx, dy)}
           onInteract={() => engineRef.current?.interact()}
           onFlashlight={() => engineRef.current?.toggleFlashlight()}
-          onOpenNotebook={() => setModal('notebook')}
-          onOpenTravel={() => setModal('travel')}
-          onToggleMute={() => {
-            engineRef.current?.toggleMute();
-            setSettings((prev) => ({ ...prev, muted: !prev.muted }));
-          }}
+          onSprint={(v) => engineRef.current?.setSprint(v)}
+          onToggleMute={handleToggleMute}
           onPause={() => engineRef.current?.pause()}
         />
       )}
 
-      {/* Dialogue & Documents & Final Choice */}
       {snap.phase === 'playing' && activeDialogue && (
-        <DialogueBar
+        <DialogueOverlay
           speaker={activeDialogue.speaker}
           text={activeDialogue.text}
+          index={snap.dialogueIndex}
+          total={snap.dialogueQueue.length}
           onNext={() => engineRef.current?.advanceDialogue()}
         />
       )}
 
-      {snap.phase === 'playing' && snap.activeDocument && (
-        <DocumentViewer
-          doc={snap.activeDocument}
-          onClose={() => engineRef.current?.closeDocument()}
-        />
+      {snap.phase === 'playing' && snap.activeNote && (
+        <NoteViewer doc={snap.activeNote} onClose={() => engineRef.current?.closeNote()} />
       )}
 
-      {snap.phase === 'playing' && snap.activeChoice && (
-        <FinalChoiceModal
-          choice={snap.activeChoice}
-          onSelect={(id) => engineRef.current?.selectChoice(id)}
-        />
-      )}
-
-      {/* Pause Menu */}
       {snap.phase === 'paused' && modal === null && (
         <PauseMenu
           snap={snap}
           onResume={() => engineRef.current?.resume()}
-          onOpenSave={() => setModal('save')}
-          onOpenLoad={() => setModal('load')}
-          onOpenSettings={() => setModal('settings')}
+          onSave={() => setModal('save')}
+          onLoad={() => setModal('load')}
+          onSettings={() => setModal('settings')}
           onMenu={() => {
             setModal(null);
             engineRef.current?.returnToMenu();
-          }}
-        />
-      )}
-
-      {/* Ending Screens */}
-      {snap.phase === 'ending' && (
-        <EndingScreen
-          title={snap.endingTitle}
-          text={snap.endingText}
-          step={snap.endingStep}
-          totalSteps={endingLines.length}
-          onAdvance={() => engineRef.current?.advanceEnding()}
-          onReturnMenu={() => {
-            setModal(null);
-            engineRef.current?.returnToMenu();
-          }}
-        />
-      )}
-
-      {/* Exit Screen */}
-      {snap.phase === 'exited' && (
-        <ExitScreen onReturn={() => engineRef.current?.returnToMenu()} />
-      )}
-
-      {/* Active Modals */}
-      {modal === 'load' && (
-        <SaveLoadModal
-          mode="load"
-          slots={snap.slots}
-          onClose={() => setModal(null)}
-          onSelect={(idx) => {
-            setModal(null);
-            engineRef.current?.loadFromSlot(idx);
           }}
         />
       )}
@@ -272,11 +230,23 @@ export function App() {
         <SaveLoadModal
           mode="save"
           slots={snap.slots}
-          onClose={() => setModal(null)}
           onSelect={(idx) => {
-            engineRef.current?.saveToSlot(idx, false);
+            engineRef.current?.saveSlot(idx);
             setModal(null);
           }}
+          onClose={() => setModal(null)}
+        />
+      )}
+
+      {modal === 'load' && (
+        <SaveLoadModal
+          mode="load"
+          slots={snap.slots}
+          onSelect={(idx) => {
+            setModal(null);
+            engineRef.current?.loadSlot(idx);
+          }}
+          onClose={() => setModal(null)}
         />
       )}
 
@@ -284,28 +254,11 @@ export function App() {
         <SettingsModal
           settings={settings}
           onChange={handleSettingsChange}
-          onDisplayMode={handleDisplayMode}
           onClose={() => setModal(null)}
         />
       )}
 
       {modal === 'credits' && <CreditsModal onClose={() => setModal(null)} />}
-
-      {modal === 'notebook' && (
-        <NotebookModal snap={snap} onClose={() => setModal(null)} />
-      )}
-
-      {modal === 'travel' && (
-        <TravelModal
-          current={snap.location}
-          chapter={snap.chapter}
-          onSelect={(loc) => {
-            setModal(null);
-            engineRef.current?.travelToLocation(loc);
-          }}
-          onClose={() => setModal(null)}
-        />
-      )}
     </div>
   );
 }
