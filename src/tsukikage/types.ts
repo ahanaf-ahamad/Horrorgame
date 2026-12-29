@@ -30,9 +30,17 @@ export type StoryStage =
 
 export type TimeMood = 'day' | 'dusk' | 'night' | 'basement';
 
-export type QualityMode = 'ultra' | 'high' | 'balanced';
+export type QualityMode = 'low' | 'medium' | 'high';
 
 export type TouchMode = 'auto' | 'on' | 'off';
+
+export interface PerfStats {
+  fps: number;
+  calls: number;
+  triangles: number;
+  lights: number;
+  shadowLights: number;
+}
 
 export interface GameSettings {
   sensitivity: number;
@@ -173,6 +181,7 @@ export interface GameSnapshot {
   cutsceneActive: boolean;
   cutsceneSubtitle: { speaker: string; text: string } | null;
   fadeSeq: number;
+  perfStats: PerfStats;
 }
 
 export interface InteractableDef {

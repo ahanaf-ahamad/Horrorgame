@@ -70,6 +70,7 @@ function makeInitialSnapshot(): GameSnapshot {
     cutsceneActive: false,
     cutsceneSubtitle: null,
     fadeSeq: 0,
+    perfStats: { fps: 0, calls: 0, triangles: 0, lights: 0, shadowLights: 0 },
   };
 }
 
@@ -132,6 +133,23 @@ export function App() {
     };
   }, [snap.fadeSeq]);
 
+  useEffect(() => {
+    const preventDefault = (e: Event) => e.preventDefault();
+    document.addEventListener('gesturestart', preventDefault);
+    document.addEventListener('selectstart', preventDefault);
+    const onEsc = (e: KeyboardEvent) => {
+      if (e.code === 'Escape' && modal !== null) {
+        setModal(null);
+      }
+    };
+    window.addEventListener('keydown', onEsc);
+    return () => {
+      document.removeEventListener('gesturestart', preventDefault);
+      document.removeEventListener('selectstart', preventDefault);
+      window.removeEventListener('keydown', onEsc);
+    };
+  }, [modal]);
+
   const handleSettingsChange = (next: GameSettings) => {
     setSettings(next);
     engineRef.current?.applySettings(next);
@@ -146,15 +164,22 @@ export function App() {
     snap.dialogueQueue.length > 0 ? snap.dialogueQueue[snap.dialogueIndex] : null;
 
   return (
-    <div className="relative h-[100dvh] w-[100dvw] overflow-hidden bg-[#06070a] text-[#ece8df]">
+    <div
+      onContextMenu={(e) => e.preventDefault()}
+      className="relative h-full w-full overflow-hidden bg-[#06070a] text-[#ece8df] select-none"
+    >
       {/* Isolated WebGL canvas container */}
-      <div ref={mountRef} className="absolute inset-0 h-full w-full" />
+      <div ref={mountRef} className="absolute inset-0 h-full w-full touch-none" />
 
-      {/* Subtle CSS fallback vignette & grain only when WebGL post-processing is bypassed */}
+      {/* Subtle CSS fallback vignette when WebGL post-processing is bypassed (grain only on High) */}
       {!snap.usesWebglPostFx && !snap.materialDebugOpen && (snap.phase === 'playing' || snap.phase === 'menu') && (
         <>
-          <div className="tsuki-vignette pointer-events-none fixed inset-0 z-10" />
-          <div className="tsuki-grain pointer-events-none fixed inset-0 z-10" />
+          {settings.quality !== 'low' && (
+            <div className="tsuki-vignette pointer-events-none fixed inset-0 z-10" />
+          )}
+          {settings.quality === 'high' && (
+            <div className="tsuki-grain pointer-events-none fixed inset-0 z-10" />
+          )}
         </>
       )}
 
@@ -238,16 +263,19 @@ export function App() {
           muted={settings.muted}
           onNewGame={() => {
             setModal(null);
+            if (isTouchDevice) engineRef.current?.tryEnterLandscapeFullscreen();
             engineRef.current?.startNewGame();
           }}
           onContinue={() => {
             setModal(null);
+            if (isTouchDevice) engineRef.current?.tryEnterLandscapeFullscreen();
             engineRef.current?.continueLatest();
           }}
           onLoad={() => setModal('load')}
           onSettings={() => setModal('settings')}
           onCredits={() => setModal('credits')}
           onToggleMute={handleToggleMute}
+          onFullscreen={() => engineRef.current?.tryEnterLandscapeFullscreen()}
           onHover={() => engineRef.current?.playHover()}
         />
       )}
@@ -267,7 +295,7 @@ export function App() {
           text={snap.prologueLine.slice(0, snap.prologueChars)}
           index={snap.prologueIndex}
           total={snap.prologueTotal}
-          ctaLabel="Tap or Space"
+          ctaLabel={showTouch ? 'Tap to Continue' : 'Tap or Space'}
           onAdvance={() => engineRef.current?.skipPrologue()}
         />
       )}
@@ -278,7 +306,7 @@ export function App() {
           text={(snap.transitionLines[snap.transitionIndex] ?? '').slice(0, snap.transitionChars)}
           index={snap.transitionIndex}
           total={snap.transitionLines.length}
-          ctaLabel={snap.transitionReady ? 'Continue' : 'Tap or Space'}
+          ctaLabel={snap.transitionReady ? 'Continue' : showTouch ? 'Tap' : 'Tap or Space'}
           onAdvance={() => engineRef.current?.advanceTransition()}
         />
       )}
@@ -314,13 +342,13 @@ export function App() {
 
       {!snap.materialDebugOpen && snap.phase === 'playing' && snap.cutsceneActive && (
         <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between">
-          <div className="h-[11vh] min-h-[44px] max-h-[96px] w-full bg-black transition-transform duration-500" />
-          <div className="pointer-events-auto flex h-[13vh] min-h-[60px] max-h-[112px] w-full items-center justify-between gap-4 bg-black px-6">
+          <div className="h-[10vh] min-h-[38px] max-h-[84px] w-full bg-black transition-transform duration-500" />
+          <div className="pointer-events-auto flex min-h-[56px] w-full items-center justify-between gap-3 bg-black/95 pt-2 pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))]">
             <div className="min-w-0 flex-1">
               {snap.cutsceneSubtitle && (
                 <div className="max-w-3xl">
                   {snap.cutsceneSubtitle.speaker && (
-                    <span className="mr-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d95d4c]">
+                    <span className="mr-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#d95d4c] sm:text-[11px]">
                       {snap.cutsceneSubtitle.speaker}
                     </span>
                   )}
@@ -333,9 +361,9 @@ export function App() {
             <button
               type="button"
               onClick={() => engineRef.current?.skipCutscene()}
-              className="min-h-[36px] shrink-0 border border-[#ece8df]/28 bg-[#12141a]/90 px-4 text-xs uppercase tracking-[0.14em] text-[#ece8df] transition-colors hover:border-[#d95d4c] hover:text-white"
+              className="min-h-[34px] shrink-0 rounded border border-[#ece8df]/28 bg-[#12141a]/90 px-3.5 text-[11px] uppercase tracking-[0.14em] text-[#ece8df] transition-colors hover:border-[#d95d4c] hover:text-white"
             >
-              Skip (Space)
+              {showTouch ? 'Skip' : 'Skip (Space)'}
             </button>
           </div>
         </div>

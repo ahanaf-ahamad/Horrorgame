@@ -25,9 +25,9 @@ import {
 } from './cutscenes';
 import { buildFlashlightRig, buildScaleDebugOverlay, type FlashlightRig, type ScaleDebugOverlay } from './firstPersonRig';
 import { buildMaterialDebugScene, type MaterialChannel, type MaterialDebugScene } from './materialDebug';
-import { GpuPbrLibrary } from './pbrTextures';
+import { GpuPbrLibrary, PBR_RECIPES } from './pbrTextures';
 import { createPostFxPipeline, type PostFxPipeline } from './postFx';
-import { findLatestSaveSlot, listSaveSlots, readSaveSlot, saveSettings, writeSaveSlot } from './save';
+import { detectPhone, findLatestSaveSlot, listSaveSlots, readSaveSlot, saveSettings, writeSaveSlot } from './save';
 import { createTsukikageTextures, type TsukikageTextures } from './textures';
 import type {
   DialogueLine,
@@ -74,6 +74,7 @@ export class TsukikageEngine {
   private onSettingsChange?: (settings: GameSettings) => void;
   private settings: GameSettings;
   private isSoftwareGl: boolean;
+  private isPhone: boolean;
 
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -101,6 +102,7 @@ export class TsukikageEngine {
     pitch: number;
     bg: THREE.Color | THREE.Texture | null;
     fog: THREE.Fog | THREE.FogExp2 | null;
+    envIntensity: number;
     phase: GamePhase;
   } | null = null;
 
@@ -156,10 +158,19 @@ export class TsukikageEngine {
   private loadingProgress = 0;
   private lastLoadingPct = -1;
   private loadingHint = LOADING_HINTS[0];
+  private loadingTargetScene: SceneId | null = null;
   private loadingDoneCb: (() => void) | null = null;
   private cachedSlots: ReturnType<typeof listSaveSlots> = [];
   private lastFlashPos = new THREE.Vector3(NaN, NaN, NaN);
   private lastFlashDir = new THREE.Vector3(NaN, NaN, NaN);
+
+  private perfAccum = 0;
+  private perfFrames = 0;
+  private lastFps = 0;
+  private lastDrawCalls = 0;
+  private lastTriangles = 0;
+  private lastLightCount = 0;
+  private lastShadowCount = 0;
 
   private dialogueQueue: DialogueLine[] = [];
   private dialogueIndex = 0;
@@ -198,25 +209,31 @@ export class TsukikageEngine {
     this.onSnapshot = onSnapshot;
     this.onSettingsChange = onSettingsChange;
     this.isSoftwareGl = detectSoftwareGl();
+    this.isPhone = detectPhone();
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && initialSettings.quality !== 'low',
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.setSize(container.clientWidth || window.innerWidth, container.clientHeight || window.innerHeight);
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0c1424);
     this.scene.fog = new THREE.FogExp2(0x0c1424, 0.032);
+    this.scene.onAfterRender = (r) => {
+      this.lastDrawCalls = r.info.render.calls;
+      this.lastTriangles = r.info.render.triangles;
+    };
 
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.pmremEnv = pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this.pmremEnv.texture;
+    this.scene.environmentIntensity = 0.2;
     pmrem.dispose();
 
     const w = container.clientWidth || window.innerWidth;
@@ -234,13 +251,11 @@ export class TsukikageEngine {
     this.scaleDebug.group.visible = Boolean(initialSettings.scaleDebug);
     this.scene.add(this.scaleDebug.group);
 
-    // Soft shadow-casting flashlight beam
+    // Soft shadow-casting flashlight beam (1024px single shadow caster in basement only)
     this.flashlight = new THREE.SpotLight(0xfff0d4, 0, 24, Math.PI / 5.5, 0.56, 1.3);
-    this.flashlight.castShadow = !this.isSoftwareGl;
-    this.flashlight.shadow.mapSize.set(
-      initialSettings.quality === 'balanced' ? 512 : 1024,
-      initialSettings.quality === 'balanced' ? 512 : 1024,
-    );
+    this.flashlight.visible = false;
+    this.flashlight.castShadow = false;
+    this.flashlight.shadow.mapSize.set(1024, 1024);
     this.flashlight.shadow.autoUpdate = false;
     this.flashlight.shadow.needsUpdate = true;
     this.flashlight.shadow.camera.near = 0.2;
@@ -275,7 +290,7 @@ export class TsukikageEngine {
     }
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    this.textures = createTsukikageTextures(maxAniso, this.isSoftwareGl);
+    this.textures = createTsukikageTextures(maxAniso, this.isSoftwareGl, this.isPhone);
 
     this.audio.setVolume(initialSettings.volume, initialSettings.muted);
 
@@ -296,7 +311,7 @@ export class TsukikageEngine {
     let w = this.worlds.get(id);
     if (!w) {
       if (!this.pbrLib) {
-        this.pbrLib = new GpuPbrLibrary(this.renderer, this.isSoftwareGl);
+        this.pbrLib = new GpuPbrLibrary(this.renderer, this.isSoftwareGl, this.isPhone);
       }
       w = buildWorld(id, this.textures, this.pbrLib);
       w.flickerLights.forEach((lt) => {
@@ -385,6 +400,7 @@ export class TsukikageEngine {
     this.scene.add(world.root);
     this.applySceneAtmosphere(id, mood);
     world.updateMood(mood, { lightsOff: this.flags.lightsOff });
+    world.flickerLights.forEach((lt) => this.flickerBaseIntensities.set(lt, lt.intensity));
     this.syncDynamicProps();
     this.invalidateWorldShadows();
 
@@ -403,41 +419,77 @@ export class TsukikageEngine {
       this.scaleDebug.placeDummyInFront(spawnPos.x, spawnPos.z, yaw);
     }
 
+    this.flashlight.visible = false;
+    this.flashlight.castShadow = false;
+    this.recountSceneLights();
     this.audio.setAmbience(id, mood);
     this.rebuildInteractables();
     this.fadeSeq++;
   }
 
+  private recountSceneLights(): void {
+    let lights = 0;
+    let shadows = 0;
+    if (this.currentWorld) {
+      this.currentWorld.root.traverse((obj) => {
+        const lt = obj as THREE.Light;
+        if (lt.isLight && lt.visible) {
+          lights++;
+          if (lt.castShadow) shadows++;
+        }
+      });
+    }
+    if (this.flashlight.visible) {
+      lights++;
+      if (this.flashlight.castShadow) shadows++;
+    }
+    this.lastLightCount = lights;
+    this.lastShadowCount = shadows;
+  }
+
   private applySceneAtmosphere(id: SceneId, mood: TimeMood): void {
     if (id === 'basement') {
-      this.scene.background = new THREE.Color(0x050608);
-      this.scene.fog = new THREE.FogExp2(0x050608, 0.088);
+      this.scene.environmentIntensity = 0.04;
+      this.scene.background = new THREE.Color(0x040507);
+      this.scene.fog = new THREE.FogExp2(0x040507, 0.088);
       this.postFx?.setMood('basement');
     } else if (id === 'konbini') {
-      this.scene.background = new THREE.Color(0xdce6ea);
-      this.scene.fog = new THREE.FogExp2(0xdce6ea, 0.015);
+      this.scene.environmentIntensity = 0.15;
+      this.scene.background = new THREE.Color(0x879197);
+      this.scene.fog = new THREE.FogExp2(0x879197, 0.006);
       this.postFx?.setMood('day');
     } else if (id === 'apartment') {
-      const col = mood === 'day' ? 0xb4cce0 : mood === 'dusk' ? 0x2c2b3d : 0x0b1220;
+      const col = mood === 'day' ? 0x6a7988 : mood === 'dusk' ? 0x222230 : 0x080e1a;
+      this.scene.environmentIntensity =
+        mood === 'day' ? 0.18 : mood === 'dusk' ? 0.1 : this.flags.lightsOff ? 0.03 : 0.05;
       this.scene.background = new THREE.Color(col);
-      this.scene.fog = new THREE.FogExp2(col, mood === 'day' ? 0.02 : 0.045);
+      this.scene.fog = new THREE.FogExp2(col, mood === 'day' ? 0.008 : mood === 'dusk' ? 0.032 : 0.038);
       this.postFx?.setMood(mood);
     } else if (id === 'classroom') {
-      const col = mood === 'day' ? 0xcadcf0 : mood === 'dusk' ? 0x2c2e42 : 0x0a111f;
+      const col = mood === 'day' ? 0x6d7d8e : mood === 'dusk' ? 0x222434 : 0x080e1a;
+      this.scene.environmentIntensity = mood === 'day' ? 0.18 : mood === 'dusk' ? 0.1 : 0.05;
       this.scene.background = new THREE.Color(col);
-      this.scene.fog = new THREE.FogExp2(col, mood === 'day' ? 0.02 : 0.042);
+      this.scene.fog = new THREE.FogExp2(col, mood === 'day' ? 0.008 : mood === 'dusk' ? 0.032 : 0.036);
       this.postFx?.setMood(mood);
+    } else if (id === 'oldwing') {
+      this.scene.environmentIntensity = 0.1;
+      this.scene.background = new THREE.Color(0x1f2433);
+      this.scene.fog = new THREE.FogExp2(0x1f2433, 0.024);
+      this.postFx?.setMood('dusk');
     } else if (mood === 'day') {
-      this.scene.background = new THREE.Color(0x9fc0de);
-      this.scene.fog = new THREE.FogExp2(0xa8c6df, 0.016);
+      this.scene.environmentIntensity = 0.2;
+      this.scene.background = new THREE.Color(0x6b7f92);
+      this.scene.fog = new THREE.FogExp2(0x6b7f92, 0.014);
       this.postFx?.setMood('day');
     } else if (mood === 'dusk') {
-      this.scene.background = new THREE.Color(0x262d46);
-      this.scene.fog = new THREE.FogExp2(0x293048, 0.026);
+      this.scene.environmentIntensity = 0.1;
+      this.scene.background = new THREE.Color(0x1e2538);
+      this.scene.fog = new THREE.FogExp2(0x1e2538, 0.024);
       this.postFx?.setMood('dusk');
     } else {
-      this.scene.background = new THREE.Color(0x0a152a);
-      this.scene.fog = new THREE.FogExp2(0x0a152a, 0.028);
+      this.scene.environmentIntensity = 0.05;
+      this.scene.background = new THREE.Color(0x080f1e);
+      this.scene.fog = new THREE.FogExp2(0x080f1e, 0.026);
       this.postFx?.setMood('night');
     }
   }
@@ -469,6 +521,9 @@ export class TsukikageEngine {
         refs.doorNote.visible = this.stage === 'n1_apartment' && !this.flags.readDoorNote;
       }
       apt.updateMood(this.mood, { lightsOff: this.flags.lightsOff });
+      if (this.activeScene === 'apartment' && this.mood === 'night') {
+        this.scene.environmentIntensity = this.flags.lightsOff ? 0.03 : 0.05;
+      }
       this.invalidateWorldShadows();
     }
 
@@ -1147,7 +1202,7 @@ export class TsukikageEngine {
     this.hasFlashlight = false;
     this.flashlightOn = false;
     this.microwaveTimer = 0;
-    this.startLoading(() => {
+    this.startLoading('apartment', () => {
       this.phase = 'prologue';
       this.prologueIndex = 0;
       this.prologueChars = 0;
@@ -1173,7 +1228,7 @@ export class TsukikageEngine {
     if (!data) return;
     this.audio.unlock();
     this.audio.playClick(580, 0.09);
-    this.startLoading(() => {
+    this.startLoading(data.scene, () => {
       this.stage = data.stage;
       this.flags = { ...data.flags };
       this.clockText = data.clockText;
@@ -1284,11 +1339,16 @@ export class TsukikageEngine {
     this.emitSnapshot();
   }
 
-  private startLoading(done: () => void): void {
+  private startLoading(targetScene: SceneId | null, done: () => void): void {
     this.phase = 'loading';
     this.loadingProgress = 0;
+    this.lastLoadingPct = -1;
+    this.loadingTargetScene = targetScene;
     this.loadingHint = LOADING_HINTS[Math.floor(Math.random() * LOADING_HINTS.length)];
     this.loadingDoneCb = done;
+    if (!this.pbrLib) {
+      this.pbrLib = new GpuPbrLibrary(this.renderer, this.isSoftwareGl, this.isPhone);
+    }
     this.emitSnapshot();
   }
 
@@ -1410,7 +1470,7 @@ export class TsukikageEngine {
     if (this.materialDebugOpen) return;
     this.releasePointerLock();
     if (!this.pbrLib) {
-      this.pbrLib = new GpuPbrLibrary(this.renderer, this.isSoftwareGl);
+      this.pbrLib = new GpuPbrLibrary(this.renderer, this.isSoftwareGl, this.isPhone);
     }
     if (!this.materialDebug) {
       this.materialDebug = buildMaterialDebugScene(this.pbrLib, this.isSoftwareGl);
@@ -1421,6 +1481,7 @@ export class TsukikageEngine {
       pitch: this.targetPitch,
       bg: this.scene.background,
       fog: this.scene.fog,
+      envIntensity: this.scene.environmentIntensity,
       phase: this.phase,
     };
     this.materialDebugOpen = true;
@@ -1430,6 +1491,7 @@ export class TsukikageEngine {
     this.flashlightRig.group.visible = false;
     this.flashlight.intensity = 0;
     this.scene.add(this.materialDebug.root);
+    this.scene.environmentIntensity = 0.45;
     this.scene.background = new THREE.Color(0x101319);
     this.scene.fog = new THREE.FogExp2(0x101319, 0.025);
     this.playerPos.set(0, EYE_HEIGHT + 0.55, 4.9);
@@ -1454,6 +1516,7 @@ export class TsukikageEngine {
     if (this.savedDebugRestore) {
       this.scene.background = this.savedDebugRestore.bg;
       this.scene.fog = this.savedDebugRestore.fog;
+      this.scene.environmentIntensity = this.savedDebugRestore.envIntensity;
       this.playerPos.copy(this.savedDebugRestore.pos);
       this.targetYaw = this.savedDebugRestore.yaw;
       this.currentYaw = this.savedDebugRestore.yaw;
@@ -1489,6 +1552,7 @@ export class TsukikageEngine {
   }
 
   pause(): void {
+    this.clearHeldInputs();
     if (this.phase !== 'playing') return;
     this.phase = 'paused';
     this.releasePointerLock();
@@ -1498,8 +1562,32 @@ export class TsukikageEngine {
   resume(): void {
     if (this.phase !== 'paused') return;
     this.audio.unlock();
+    if (this.isPhone) this.tryEnterLandscapeFullscreen();
     this.phase = 'playing';
     this.emitSnapshot();
+  }
+
+  tryEnterLandscapeFullscreen(): void {
+    try {
+      const root = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      if (!document.fullscreenElement) {
+        if (root.requestFullscreen) {
+          void Promise.resolve(root.requestFullscreen()).catch(() => {});
+        } else if (root.webkitRequestFullscreen) {
+          root.webkitRequestFullscreen();
+        }
+      }
+      const ori = (screen as Screen & {
+        orientation?: { lock?: (mode: string) => Promise<void> };
+      }).orientation;
+      if (ori?.lock) {
+        void ori.lock('landscape').catch(() => {});
+      }
+    } catch {
+      // Ignored inside restricted WebViews / iframes
+    }
   }
 
   returnToMenu(): void {
@@ -1542,19 +1630,29 @@ export class TsukikageEngine {
     this.emitSnapshot();
   }
 
+  private shouldUsePostFx(): boolean {
+    return (
+      Boolean(this.postFx) &&
+      !this.materialDebugOpen &&
+      (this.settings.quality === 'high' || Boolean(this.settings.ps1Mode))
+    );
+  }
+
   private applyQualityAndBrightness(): void {
+    const dpr = window.devicePixelRatio || 1;
     const cap =
       this.isSoftwareGl
         ? 1
-        : this.settings.quality === 'ultra'
-          ? Math.min(window.devicePixelRatio || 1, 2)
-          : this.settings.quality === 'high'
-            ? Math.min(window.devicePixelRatio || 1, 1.5)
+        : this.settings.quality === 'high'
+          ? Math.min(dpr, 1.5)
+          : this.settings.quality === 'medium'
+            ? Math.min(dpr, 1.25)
             : 1;
     this.renderer.setPixelRatio(cap);
-    this.renderer.toneMappingExposure = 1.05 * this.settings.brightness;
+    this.renderer.toneMappingExposure = 0.8 * this.settings.brightness;
 
-    const desiredFar = this.settings.quality === 'balanced' ? 90 : 120;
+    const desiredFar =
+      this.settings.quality === 'low' ? 85 : this.settings.quality === 'medium' ? 105 : 125;
     const targetFov = Math.max(45, Math.min(70, this.settings.fov || 52));
     if (Math.abs(this.camera.fov - targetFov) > 0.01 || Math.abs(this.camera.far - desiredFar) > 0.5) {
       this.camera.fov = targetFov;
@@ -1563,13 +1661,13 @@ export class TsukikageEngine {
     }
 
     const desiredShadowType =
-      this.settings.quality === 'balanced' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+      this.settings.quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     if (!this.isSoftwareGl && this.renderer.shadowMap.type !== desiredShadowType) {
       this.renderer.shadowMap.type = desiredShadowType;
       this.invalidateWorldShadows();
     }
 
-    const desiredShadowSize = this.settings.quality === 'balanced' ? 512 : 1024;
+    const desiredShadowSize = 1024;
     if (this.flashlight.shadow.mapSize.x !== desiredShadowSize) {
       this.flashlight.shadow.mapSize.set(desiredShadowSize, desiredShadowSize);
       this.flashlight.shadow.map?.dispose();
@@ -1611,8 +1709,12 @@ export class TsukikageEngine {
   private tick = (): void => {
     if (this.disposed) return;
     const now = performance.now();
-    const dt = Math.min(0.05, Math.max(0.001, (now - this.lastTime) / 1000));
+    const frameMs = Math.max(0.5, now - this.lastTime);
+    const dt = Math.min(0.05, Math.max(0.001, frameMs / 1000));
     this.lastTime = now;
+
+    this.perfAccum += frameMs;
+    this.perfFrames++;
 
     this.audio.tick(dt);
     this.updateState(dt, now * 0.001);
@@ -1629,7 +1731,7 @@ export class TsukikageEngine {
       _right.y,
       _right.z,
     );
-    if (this.postFx && !this.materialDebugOpen) {
+    if (this.shouldUsePostFx() && this.postFx) {
       try {
         this.postFx.render(now * 0.001);
       } catch (err) {
@@ -1640,6 +1742,15 @@ export class TsukikageEngine {
       }
     } else {
       this.renderer.render(this.scene, this.camera);
+    }
+
+    if (this.perfAccum >= 450) {
+      this.lastFps = Math.round((this.perfFrames * 1000) / this.perfAccum);
+      this.perfAccum = 0;
+      this.perfFrames = 0;
+      if (this.phase === 'playing' || this.phase === 'menu' || this.materialDebugOpen) {
+        this.emitSnapshot();
+      }
     }
 
     if (this.isSoftwareGl) {
@@ -1709,15 +1820,31 @@ export class TsukikageEngine {
       this.camera.lookAt(2.8, 1.85, -8.5);
       this.flashlightRig.group.visible = false;
       this.flashlight.intensity = 0;
+      this.flashlight.visible = false;
+      this.flashlight.castShadow = false;
       this.updateFlickerLights(elapsed);
       return;
     }
 
     if (this.phase === 'loading') {
-      this.loadingProgress = Math.min(1, this.loadingProgress + dt * 0.48);
-      if (this.loadingProgress >= 1) {
+      const totalPbr = PBR_RECIPES.length;
+      const totalSteps = totalPbr + (this.loadingTargetScene ? 1 : 0);
+      if (this.pbrLib && this.pbrLib.getPendingCount() > 0) {
+        this.pbrLib.warmNext();
+      } else if (this.loadingTargetScene && !this.worlds.has(this.loadingTargetScene)) {
+        this.getOrCreateWorld(this.loadingTargetScene);
+      }
+      const pendingPbr = this.pbrLib ? this.pbrLib.getPendingCount() : 0;
+      const pendingWorld =
+        this.loadingTargetScene && !this.worlds.has(this.loadingTargetScene) ? 1 : 0;
+      const doneSteps = totalSteps - pendingPbr - pendingWorld;
+      const maxReady = totalSteps > 0 ? doneSteps / totalSteps : 1;
+      this.loadingProgress = Math.min(maxReady, this.loadingProgress + dt * 0.85);
+      if (this.loadingProgress >= 0.999 && pendingPbr === 0 && pendingWorld === 0) {
+        this.loadingProgress = 1;
         const cb = this.loadingDoneCb;
         this.loadingDoneCb = null;
+        this.loadingTargetScene = null;
         this.lastLoadingPct = -1;
         cb?.();
         return;
@@ -1931,12 +2058,22 @@ export class TsukikageEngine {
     this.flashlightRig.switchMesh.position.z = this.flashlightOn ? -0.062 : -0.05;
 
     const targetIntensity =
-      this.hasFlashlight && this.flashlightOn ? (this.activeScene === 'basement' ? 30 : 18) : 0;
+      this.hasFlashlight && this.flashlightOn ? (this.activeScene === 'basement' ? 14 : 9) : 0;
     this.flashlightSmooth = THREE.MathUtils.damp(this.flashlightSmooth, targetIntensity, 22, dt);
     this.flashlight.intensity = this.flashlightSmooth;
-    this.flashlightRig.lensMat.emissiveIntensity = this.flashlightSmooth > 0.5 ? 2.4 : 0;
+    this.flashlightRig.lensMat.emissiveIntensity = this.flashlightSmooth > 0.5 ? 1.3 : 0;
 
-    if (this.flashlightSmooth > 0.05) {
+    const flashActive = this.flashlightSmooth > 0.05;
+    const flashCastShadow = !this.isSoftwareGl && this.activeScene === 'basement' && flashActive;
+    const flashStateChanged =
+      this.flashlight.visible !== flashActive || this.flashlight.castShadow !== flashCastShadow;
+    this.flashlight.visible = flashActive;
+    this.flashlight.castShadow = flashCastShadow;
+    if (flashStateChanged) {
+      this.recountSceneLights();
+    }
+
+    if (flashActive) {
       _lightPos.copy(this.camera.position);
       _fwd.set(0, 0, -1).applyQuaternion(this.camera.quaternion);
       _right.set(1, 0, 0).applyQuaternion(this.camera.quaternion);
@@ -2185,10 +2322,17 @@ export class TsukikageEngine {
       endingIndex: this.endingIndex,
       materialDebugOpen: this.materialDebugOpen,
       materialChannel: this.materialChannel,
-      usesWebglPostFx: Boolean(this.postFx),
+      usesWebglPostFx: this.shouldUsePostFx(),
       cutsceneActive: Boolean(this.activeCutscene),
       cutsceneSubtitle: this.cutsceneSubtitle,
       fadeSeq: this.fadeSeq,
+      perfStats: {
+        fps: this.lastFps,
+        calls: this.lastDrawCalls,
+        triangles: this.lastTriangles,
+        lights: this.lastLightCount,
+        shadowLights: this.lastShadowCount,
+      },
     });
   }
 
@@ -2244,6 +2388,39 @@ export class TsukikageEngine {
     this.emitSnapshot();
   };
 
+  private orientationTimer: number | null = null;
+
+  private clearHeldInputs = (): void => {
+    this.keys.clear();
+    this.touchMoveX = 0;
+    this.touchMoveY = 0;
+    this.isSprinting = false;
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (document.hidden) {
+      this.clearHeldInputs();
+      if (this.phase === 'playing' && !this.activeCutscene) {
+        this.pause();
+      }
+    } else {
+      this.lastTime = performance.now();
+    }
+  };
+
+  private handleContextMenu = (e: Event): void => {
+    e.preventDefault();
+  };
+
+  private handleOrientationChange = (): void => {
+    this.handleResize();
+    if (this.orientationTimer !== null) window.clearTimeout(this.orientationTimer);
+    this.orientationTimer = window.setTimeout(() => {
+      this.orientationTimer = null;
+      this.handleResize();
+    }, 140);
+  };
+
   private handleResize = (): void => {
     const w = this.container.clientWidth || window.innerWidth;
     const h = this.container.clientHeight || window.innerHeight;
@@ -2262,6 +2439,11 @@ export class TsukikageEngine {
     window.addEventListener('keyup', this.handleKeyUp);
     window.addEventListener('mousemove', this.handleMouseMove);
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('orientationchange', this.handleOrientationChange);
+    window.addEventListener('blur', this.clearHeldInputs);
+    window.addEventListener('contextmenu', this.handleContextMenu);
+    window.visualViewport?.addEventListener('resize', this.handleResize);
+    document.addEventListener('visibilitychange', this.handleVisibilityChange);
     document.addEventListener('pointerlockchange', this.handlePointerLockChange);
     this.renderer.domElement.addEventListener('webglcontextlost', this.handleContextLost);
   }
@@ -2270,10 +2452,19 @@ export class TsukikageEngine {
     this.disposed = true;
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
+    if (this.orientationTimer !== null) {
+      window.clearTimeout(this.orientationTimer);
+      this.orientationTimer = null;
+    }
     window.removeEventListener('keydown', this.handleKeyDown);
     window.removeEventListener('keyup', this.handleKeyUp);
     window.removeEventListener('mousemove', this.handleMouseMove);
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('orientationchange', this.handleOrientationChange);
+    window.removeEventListener('blur', this.clearHeldInputs);
+    window.removeEventListener('contextmenu', this.handleContextMenu);
+    window.visualViewport?.removeEventListener('resize', this.handleResize);
+    document.removeEventListener('visibilitychange', this.handleVisibilityChange);
     document.removeEventListener('pointerlockchange', this.handlePointerLockChange);
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
 

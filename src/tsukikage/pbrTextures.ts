@@ -340,12 +340,12 @@ const FRAGMENT_SHADER = /* glsl */ `
       float puddle = smoothstep(0.54, 0.66, pFbm(uv + vec2(0.18, 0.42), 2.0, 4));
 
       s.h = 0.38 + stones * 0.36 + grit * 0.16 - crack * 0.38;
-      vec3 tar = mix(vec3(0.075, 0.08, 0.088), vec3(0.145, 0.15, 0.158), macro);
-      vec3 stoneCol = mix(vec3(0.13, 0.135, 0.14), vec3(0.24, 0.24, 0.23), grit);
+      vec3 tar = mix(vec3(0.042, 0.046, 0.052), vec3(0.088, 0.092, 0.098), macro);
+      vec3 stoneCol = mix(vec3(0.075, 0.078, 0.084), vec3(0.145, 0.145, 0.14), grit);
       vec3 col = mix(tar, stoneCol, stones * 0.62);
-      col *= 1.0 - crack * 0.58;
+      col *= 1.0 - crack * 0.62;
       // Damp puddles darken albedo and drastically lower roughness
-      col = mix(col, col * 0.56, puddle);
+      col = mix(col, col * 0.52, puddle);
       s.albedo = col;
       s.rough = mix(mix(0.86, 0.68, stones * 0.5), 0.11, puddle);
       s.rough = mix(s.rough, 0.94, crack * 0.8);
@@ -371,11 +371,11 @@ const FRAGMENT_SHADER = /* glsl */ `
       float stainMask = smoothstep(0.50, 0.78, streak + macro * 0.25);
 
       s.h = 0.52 + (macro - 0.5) * 0.16 + (fine - 0.5) * 0.20 - seam * 0.24 - tie * 0.32 - pits * 0.18;
-      vec3 base = mix(vec3(0.45, 0.44, 0.41), vec3(0.58, 0.56, 0.52), macro * 0.7 + fine * 0.3);
-      base = mix(base, vec3(0.24, 0.25, 0.22), stainMask * 0.55);
-      base *= 1.0 - seam * 0.35 - tie * 0.45 - pits * 0.2;
+      vec3 base = mix(vec3(0.20, 0.195, 0.18), vec3(0.32, 0.305, 0.275), macro * 0.7 + fine * 0.3);
+      base = mix(base, vec3(0.10, 0.11, 0.095), stainMask * 0.65);
+      base *= 1.0 - seam * 0.42 - tie * 0.5 - pits * 0.26;
       s.albedo = base;
-      s.rough = clamp(0.88 - stainMask * 0.18 + fine * 0.08 + seam * 0.06, 0.48, 0.98);
+      s.rough = clamp(0.88 - stainMask * 0.22 + fine * 0.10 + seam * 0.06, 0.44, 0.98);
       s.normStr = 2.8;
       return s;
     }
@@ -385,17 +385,17 @@ const FRAGMENT_SHADER = /* glsl */ `
       float weaveX = sin(uv.x * 6.2831853 * 64.0) * 0.5 + 0.5;
       float weaveY = sin(uv.y * 6.2831853 * 64.0) * 0.5 + 0.5;
       float grain = pFbm(uv, 12.0, 4);
-      float damp = smoothstep(0.56, 0.80, pFbm(uv + vec2(0.3, 0.1), 2.0, 4) + (1.0 - uv.y) * 0.22);
-      float stripSeam = 1.0 - smoothstep(0.0, 0.008, min(fract(uv.x * 2.0), 1.0 - fract(uv.x * 2.0)));
+      float damp = smoothstep(0.46, 0.76, pFbm(uv + vec2(0.3, 0.1), 2.0, 4) + (1.0 - uv.y) * 0.28);
+      float stripSeam = 1.0 - smoothstep(0.0, 0.01, min(fract(uv.x * 2.0), 1.0 - fract(uv.x * 2.0)));
 
       float tex = mix(weaveX, weaveY, 0.5) * 0.55 + grain * 0.45;
-      s.h = 0.48 + tex * 0.18 - stripSeam * 0.14;
-      vec3 paper = mix(vec3(0.75, 0.72, 0.65), vec3(0.83, 0.80, 0.73), grain);
-      paper = mix(paper, vec3(0.54, 0.50, 0.41), damp * 0.45);
-      paper *= 1.0 - stripSeam * 0.16;
+      s.h = 0.48 + tex * 0.22 - stripSeam * 0.18;
+      vec3 paper = mix(vec3(0.34, 0.32, 0.28), vec3(0.44, 0.41, 0.36), grain * 0.7 + tex * 0.3);
+      paper = mix(paper, vec3(0.19, 0.175, 0.145), damp * 0.58);
+      paper *= 1.0 - stripSeam * 0.26;
       s.albedo = paper;
-      s.rough = clamp(0.82 - damp * 0.12 + tex * 0.08, 0.55, 0.96);
-      s.normStr = 1.8;
+      s.rough = clamp(0.84 - damp * 0.16 + tex * 0.10, 0.54, 0.96);
+      s.normStr = 2.0;
       return s;
     }
 
@@ -410,13 +410,13 @@ const FRAGMENT_SHADER = /* glsl */ `
       float heriTex = sin(uv.x * 6.2831853 * 96.0) * sin(uv.y * 6.2831853 * 96.0) * 0.5 + 0.5;
 
       float matH = reeds * 0.45 + cross * 0.25 + strawVar * 0.3;
-      vec3 igusa = mix(vec3(0.46, 0.45, 0.27), vec3(0.62, 0.58, 0.34), strawVar * 0.65 + age * 0.35);
+      vec3 igusa = mix(vec3(0.22, 0.22, 0.13), vec3(0.33, 0.30, 0.17), strawVar * 0.65 + age * 0.35);
       igusa *= 0.85 + reeds * 0.22;
-      vec3 heriCol = mix(vec3(0.11, 0.13, 0.11), vec3(0.20, 0.22, 0.17), heriTex);
+      vec3 heriCol = mix(vec3(0.06, 0.07, 0.06), vec3(0.11, 0.12, 0.09), heriTex);
 
       s.h = mix(0.42 + matH * 0.32, 0.64 + heriTex * 0.08, heri);
       s.albedo = mix(igusa, heriCol, heri);
-      s.rough = mix(0.76 + (1.0 - reeds) * 0.14, 0.91, heri);
+      s.rough = mix(0.78 + (1.0 - reeds) * 0.14, 0.92, heri);
       s.normStr = 2.6;
       return s;
     }
@@ -440,15 +440,15 @@ const FRAGMENT_SHADER = /* glsl */ `
       float fiber = pFbm(vec2(uv.x, uv.y * 0.25), 24.0, 3);
 
       s.h = 0.56 + (ring - 0.5) * 0.12 + (fiber - 0.5) * 0.08 - seam * 0.34;
-      vec3 lightWood = mix(vec3(0.46, 0.32, 0.19), vec3(0.56, 0.40, 0.24), pSeed);
-      vec3 darkWood = mix(vec3(0.28, 0.18, 0.10), vec3(0.35, 0.22, 0.12), pSeed);
+      vec3 lightWood = mix(vec3(0.24, 0.15, 0.085), vec3(0.32, 0.21, 0.115), pSeed);
+      vec3 darkWood = mix(vec3(0.13, 0.08, 0.042), vec3(0.18, 0.11, 0.058), pSeed);
       vec3 col = mix(darkWood, lightWood, ring * 0.7 + fiber * 0.3);
-      col *= 1.0 - seam * 0.55;
+      col *= 1.0 - seam * 0.58;
 
       // Satin worn varnish variation across boards
       float wear = pFbm(uv + vec2(0.11, 0.27), 3.0, 3);
       s.albedo = col;
-      s.rough = clamp(0.44 + (1.0 - ring) * 0.18 + wear * 0.18 + seam * 0.38, 0.28, 0.94);
+      s.rough = clamp(0.46 + (1.0 - ring) * 0.18 + wear * 0.18 + seam * 0.38, 0.30, 0.94);
       s.normStr = 2.4;
       return s;
     }
@@ -460,20 +460,20 @@ const FRAGMENT_SHADER = /* glsl */ `
       float rustNoise = pFbm(uv + vec2(warp * 0.12, -warp * 0.12), 4.0, 5);
       // Gravity streak rust from top seam
       float streak = pFbm(vec2(uv.x * 2.0, uv.y * 0.35), 6.0, 4);
-      float rustMask = smoothstep(0.46, 0.62, rustNoise * 0.72 + streak * 0.34);
+      float rustMask = smoothstep(0.44, 0.62, rustNoise * 0.72 + streak * 0.34);
       float flake = pWorley(uv, 32.0).x;
 
-      vec3 galv = mix(vec3(0.40, 0.42, 0.44), vec3(0.56, 0.58, 0.59), pFbm(uv, 14.0, 3));
-      vec3 rustA = vec3(0.33, 0.14, 0.06);
-      vec3 rustB = vec3(0.52, 0.24, 0.09);
+      vec3 galv = mix(vec3(0.22, 0.24, 0.26), vec3(0.34, 0.36, 0.38), pFbm(uv, 14.0, 3));
+      vec3 rustA = vec3(0.18, 0.075, 0.032);
+      vec3 rustB = vec3(0.32, 0.13, 0.048);
       vec3 rustCol = mix(rustA, rustB, pFbm(uv, 18.0, 4));
       rustCol *= 0.8 + flake * 0.35;
 
       s.h = 0.28 + rib * 0.48 + (rustMask * (flake - 0.5) * 0.16);
       s.albedo = mix(galv, rustCol, rustMask);
-      s.rough = mix(0.38 + pFbm(uv, 12.0, 3) * 0.18, 0.88 + flake * 0.09, rustMask);
+      s.rough = mix(0.40 + pFbm(uv, 12.0, 3) * 0.18, 0.88 + flake * 0.09, rustMask);
       // Bare galvanized steel is metallic; oxidized rust is dielectric!
-      s.metal = mix(0.86, 0.05, rustMask);
+      s.metal = mix(0.84, 0.05, rustMask);
       s.normStr = 3.8;
       return s;
     }
@@ -494,13 +494,13 @@ const FRAGMENT_SHADER = /* glsl */ `
       float undul = pFbm(uv, 8.0, 3);
       float grime = pFbm(uv, 4.0, 4);
 
-      vec3 tileCol = mix(vec3(0.76, 0.78, 0.76), vec3(0.85, 0.86, 0.84), tVar);
-      tileCol *= 0.94 + undul * 0.08;
-      vec3 groutCol = mix(vec3(0.32, 0.31, 0.28), vec3(0.45, 0.43, 0.39), grime);
+      vec3 tileCol = mix(vec3(0.42, 0.44, 0.42), vec3(0.51, 0.52, 0.50), tVar);
+      tileCol *= 0.90 + undul * 0.10 - grime * 0.08;
+      vec3 groutCol = mix(vec3(0.14, 0.135, 0.12), vec3(0.22, 0.21, 0.19), grime);
 
       s.h = mix(0.18 + undul * 0.05, 0.68 + bevel * 0.12 + (undul - 0.5) * 0.03, isTile);
       s.albedo = mix(groutCol, tileCol, isTile);
-      s.rough = mix(0.92, 0.18 + undul * 0.08 + grime * 0.06, isTile);
+      s.rough = mix(0.92, 0.22 + undul * 0.08 + grime * 0.08, isTile);
       s.normStr = 3.0;
       return s;
     }
@@ -512,12 +512,12 @@ const FRAGMENT_SHADER = /* glsl */ `
       float sand = pFbm(uv, 24.0, 4);
       vec2 crackW = pWorley(uv + vec2(trowel * 0.08), 5.0);
       float crack = 1.0 - smoothstep(0.0, 0.022, crackW.y);
-      float moss = smoothstep(0.55, 0.82, pFbm(vec2(uv.x, uv.y * 0.5), 4.0, 4) + (1.0 - uv.y) * 0.3);
+      float moss = smoothstep(0.52, 0.80, pFbm(vec2(uv.x, uv.y * 0.5), 4.0, 4) + (1.0 - uv.y) * 0.3);
 
       s.h = 0.5 + (trowel - 0.5) * 0.24 + (sand - 0.5) * 0.22 + (1.0 - grit) * 0.1 - crack * 0.32;
-      vec3 plaster = mix(vec3(0.62, 0.59, 0.53), vec3(0.76, 0.72, 0.65), trowel * 0.65 + sand * 0.35);
-      plaster = mix(plaster, vec3(0.24, 0.28, 0.20), moss * 0.55);
-      plaster *= 1.0 - crack * 0.45;
+      vec3 plaster = mix(vec3(0.32, 0.30, 0.26), vec3(0.42, 0.39, 0.34), trowel * 0.65 + sand * 0.35);
+      plaster = mix(plaster, vec3(0.12, 0.15, 0.10), moss * 0.6);
+      plaster *= 1.0 - crack * 0.48;
       s.albedo = plaster;
       s.rough = clamp(0.86 + sand * 0.09 - moss * 0.1, 0.68, 0.98);
       s.normStr = 2.9;
@@ -530,10 +530,10 @@ const FRAGMENT_SHADER = /* glsl */ `
       float macro = pFbm(uv, 3.0, 3);
       float wear = smoothstep(0.60, 0.85, pFbm(uv + vec2(0.4, 0.2), 6.0, 4));
       s.h = 0.5 + (streak - 0.5) * 0.14 + (macro - 0.5) * 0.05;
-      vec3 base = mix(vec3(0.14, 0.15, 0.17), vec3(0.24, 0.26, 0.29), streak * 0.6 + macro * 0.4);
-      base = mix(base, vec3(0.36, 0.38, 0.41), wear * 0.45);
+      vec3 base = mix(vec3(0.075, 0.082, 0.095), vec3(0.14, 0.155, 0.175), streak * 0.6 + macro * 0.4);
+      base = mix(base, vec3(0.22, 0.24, 0.26), wear * 0.45);
       s.albedo = base;
-      s.rough = clamp(0.26 + (1.0 - streak) * 0.18 - wear * 0.1, 0.14, 0.58);
+      s.rough = clamp(0.28 + (1.0 - streak) * 0.18 - wear * 0.1, 0.16, 0.58);
       s.metal = 0.88;
       s.normStr = 1.6;
       return s;
@@ -552,9 +552,9 @@ const FRAGMENT_SHADER = /* glsl */ `
       float dust = pFbm(uv, 8.0, 4);
 
       s.h = 0.20 + wave * 0.45 * overlapLip + ry * 0.22 - shadowStep * 0.25;
-      vec3 slate = mix(vec3(0.13, 0.14, 0.16), vec3(0.24, 0.25, 0.27), tileSeed * 0.6 + wave * 0.4);
-      slate = mix(slate, vec3(0.30, 0.31, 0.27), smoothstep(0.55, 0.82, dust) * 0.35);
-      slate *= 1.0 - shadowStep * 0.42;
+      vec3 slate = mix(vec3(0.07, 0.078, 0.092), vec3(0.14, 0.15, 0.165), tileSeed * 0.6 + wave * 0.4);
+      slate = mix(slate, vec3(0.17, 0.18, 0.15), smoothstep(0.55, 0.82, dust) * 0.35);
+      slate *= 1.0 - shadowStep * 0.45;
       s.albedo = slate;
       s.rough = clamp(0.46 + dust * 0.3 + shadowStep * 0.2, 0.34, 0.92);
       s.normStr = 3.8;
@@ -571,8 +571,8 @@ const FRAGMENT_SHADER = /* glsl */ `
       float pit = smoothstep(0.18, 0.02, pWorley(uv, 24.0).x);
 
       s.h = 0.5 + (macro - 0.5) * 0.22 + (fine - 0.5) * 0.22 - crack * 0.42 - pit * 0.2;
-      vec3 col = mix(vec3(0.22, 0.23, 0.22), vec3(0.36, 0.35, 0.32), macro * 0.6 + fine * 0.4);
-      col = mix(col, vec3(0.12, 0.14, 0.12), damp * 0.58);
+      vec3 col = mix(vec3(0.11, 0.115, 0.11), vec3(0.20, 0.195, 0.18), macro * 0.6 + fine * 0.4);
+      col = mix(col, vec3(0.06, 0.07, 0.06), damp * 0.58);
       col *= 1.0 - crack * 0.58 - pit * 0.22;
       s.albedo = col;
       s.rough = clamp(mix(0.9, 0.34, damp) + crack * 0.12, 0.28, 0.98);
@@ -586,25 +586,22 @@ const FRAGMENT_SHADER = /* glsl */ `
     float twill = mix(tx, ty, 0.5);
     float fold = pFbm(uv, 3.0, 4);
     float fuzz = pFbm(uv, 32.0, 3);
-    s.h = 0.44 + twill * 0.26 + fold * 0.22 + fuzz * 0.08;
-    vec3 wool = mix(vec3(0.10, 0.12, 0.16), vec3(0.19, 0.22, 0.27), fold * 0.65 + twill * 0.35);
-    wool *= 0.9 + fuzz * 0.2;
+    s.h = 0.42 + twill * 0.28 + fold * 0.22 + fuzz * 0.08;
+    vec3 wool = mix(vec3(0.08, 0.10, 0.14), vec3(0.16, 0.19, 0.24), fold * 0.65 + twill * 0.35);
+    wool *= 0.85 + fuzz * 0.28;
     s.albedo = wool;
-    s.rough = clamp(0.88 + fuzz * 0.08, 0.78, 0.99);
-    s.normStr = 2.0;
+    s.rough = clamp(0.82 + fuzz * 0.14 - fold * 0.08, 0.68, 0.98);
+    s.normStr = 2.2;
     return s;
-  }
-
-  vec3 linearToSrgb(vec3 c) {
-    return pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
   }
 
   void main() {
     vec2 uv = fract(vUv);
 
     if (uPass == 0) {
+      // Output linear albedo directly into RGBA8 target (avoids SRGB8_ALPHA8 double-gamma quirks on Android WebGL2)
       Surf s = evalRecipe(uv);
-      gl_FragColor = vec4(linearToSrgb(s.albedo), 1.0);
+      gl_FragColor = vec4(clamp(s.albedo, 0.0, 1.0), 1.0);
       return;
     }
 
@@ -673,11 +670,11 @@ export class GpuPbrLibrary {
   private quadMat: THREE.ShaderMaterial;
   private sets = new Map<PbrMaterialId, GpuPbrSet>();
 
-  constructor(renderer: THREE.WebGLRenderer, isSoftwareGl: boolean) {
+  constructor(renderer: THREE.WebGLRenderer, isSoftwareGl: boolean, isPhone = false) {
     this.renderer = renderer;
     this.isSoftwareGl = isSoftwareGl;
     this.size = isSoftwareGl ? 256 : 512;
-    this.aniso = Math.max(1, Math.min(renderer.capabilities.getMaxAnisotropy(), isSoftwareGl ? 2 : 16));
+    this.aniso = Math.max(1, Math.min(renderer.capabilities.getMaxAnisotropy(), isSoftwareGl ? 2 : isPhone ? 4 : 16));
 
     this.quadScene = new THREE.Scene();
     this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -749,7 +746,7 @@ export class GpuPbrLibrary {
     const info = PBR_RECIPES.find((r) => r.id === id) ?? PBR_RECIPES[0];
     // Pre-pass: compute heavy GLSL noise once into a temporary 16-bit height/rough/metal buffer
     const dataRt = this.renderPass(info, 5, false, true, null);
-    const albedoRt = this.renderPass(info, 0, true, false, null);
+    const albedoRt = this.renderPass(info, 0, false, false, null);
     const normalRt = this.renderPass(info, 1, false, false, dataRt.texture);
     const roughRt = this.renderPass(info, 2, false, false, dataRt.texture);
     const aoRt = this.renderPass(info, 3, false, false, dataRt.texture);
@@ -804,6 +801,24 @@ export class GpuPbrLibrary {
 
   getAll(): GpuPbrSet[] {
     return PBR_RECIPES.map((r) => this.get(r.id));
+  }
+
+  getPendingCount(): number {
+    let pending = 0;
+    for (const r of PBR_RECIPES) {
+      if (!this.sets.has(r.id)) pending++;
+    }
+    return pending;
+  }
+
+  warmNext(): boolean {
+    for (const r of PBR_RECIPES) {
+      if (!this.sets.has(r.id)) {
+        this.get(r.id);
+        return true;
+      }
+    }
+    return false;
   }
 
   getResolution(): number {

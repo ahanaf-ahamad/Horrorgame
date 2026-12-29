@@ -4,14 +4,14 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import type { TimeMood } from './types';
+import type { QualityMode, TimeMood } from './types';
 
 export interface PostFxPipeline {
   composer: EffectComposer;
   setSize: (width: number, height: number, pixelRatio: number) => void;
   setMood: (mood: TimeMood) => void;
   setPs1Mode: (enabled: boolean) => void;
-  setQuality: (quality: 'ultra' | 'high' | 'balanced') => void;
+  setQuality: (quality: QualityMode) => void;
   render: (elapsed: number) => void;
   dispose: () => void;
 }
@@ -141,12 +141,12 @@ export function createPostFxPipeline(
   const renderPass = new RenderPass(scene, camera);
   composer.addPass(renderPass);
 
-  // Subtle practical bloom (vending machine, lanterns, fluorescent tubes, torch lens)
+  // Subtle practical bloom (only bright emissives: vending machine, lanterns, fluorescent tubes, torch lens)
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(Math.max(1, Math.floor(width / 2)), Math.max(1, Math.floor(height / 2))),
-    0.16,
-    0.42,
-    0.94,
+    0.09,
+    0.35,
+    1.1,
   );
   composer.addPass(bloomPass);
 
@@ -159,34 +159,34 @@ export function createPostFxPipeline(
 
   const setMood = (mood: TimeMood) => {
     if (mood === 'day') {
-      gradePass.uniforms.uVignette.value = 0.22;
-      gradePass.uniforms.uGrain.value = 0.02;
-      gradePass.uniforms.uContrast.value = 1.02;
-      gradePass.uniforms.uTint.value.setRGB(1.02, 1.0, 0.97);
-      bloomPass.strength = 0.11;
-      bloomPass.threshold = 0.98;
+      gradePass.uniforms.uVignette.value = 0.28;
+      gradePass.uniforms.uGrain.value = 0.022;
+      gradePass.uniforms.uContrast.value = 1.06;
+      gradePass.uniforms.uTint.value.setRGB(0.97, 0.96, 0.94);
+      bloomPass.strength = 0.05;
+      bloomPass.threshold = 1.25;
     } else if (mood === 'dusk') {
-      gradePass.uniforms.uVignette.value = 0.34;
-      gradePass.uniforms.uGrain.value = 0.028;
-      gradePass.uniforms.uContrast.value = 1.05;
-      gradePass.uniforms.uTint.value.setRGB(1.03, 0.97, 0.99);
-      bloomPass.strength = 0.16;
-      bloomPass.threshold = 0.9;
+      gradePass.uniforms.uVignette.value = 0.36;
+      gradePass.uniforms.uGrain.value = 0.03;
+      gradePass.uniforms.uContrast.value = 1.08;
+      gradePass.uniforms.uTint.value.setRGB(0.99, 0.94, 0.97);
+      bloomPass.strength = 0.09;
+      bloomPass.threshold = 1.08;
     } else if (mood === 'basement') {
       gradePass.uniforms.uVignette.value = 0.48;
       gradePass.uniforms.uGrain.value = 0.044;
-      gradePass.uniforms.uContrast.value = 1.08;
-      gradePass.uniforms.uTint.value.setRGB(0.95, 0.99, 0.98);
-      bloomPass.strength = 0.18;
-      bloomPass.threshold = 0.85;
+      gradePass.uniforms.uContrast.value = 1.1;
+      gradePass.uniforms.uTint.value.setRGB(0.94, 0.98, 0.97);
+      bloomPass.strength = 0.12;
+      bloomPass.threshold = 1.0;
     } else {
       // night
-      gradePass.uniforms.uVignette.value = 0.4;
+      gradePass.uniforms.uVignette.value = 0.42;
       gradePass.uniforms.uGrain.value = 0.036;
-      gradePass.uniforms.uContrast.value = 1.06;
-      gradePass.uniforms.uTint.value.setRGB(0.96, 0.98, 1.04);
-      bloomPass.strength = 0.19;
-      bloomPass.threshold = 0.88;
+      gradePass.uniforms.uContrast.value = 1.08;
+      gradePass.uniforms.uTint.value.setRGB(0.94, 0.97, 1.03);
+      bloomPass.strength = 0.11;
+      bloomPass.threshold = 1.02;
     }
   };
 
@@ -195,8 +195,8 @@ export function createPostFxPipeline(
     bloomPass.enabled = !enabled;
   };
 
-  const setQuality = (quality: 'ultra' | 'high' | 'balanced') => {
-    bloomPass.enabled = quality !== 'balanced' && gradePass.uniforms.uPs1Mode.value < 0.5;
+  const setQuality = (quality: QualityMode) => {
+    bloomPass.enabled = quality === 'high' && gradePass.uniforms.uPs1Mode.value < 0.5;
   };
 
   let lastW = width;

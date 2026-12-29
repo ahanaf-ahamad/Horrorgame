@@ -18,6 +18,9 @@ export interface TsukikageTextures {
   shutterMetal: PbrTextureSet;
   mansionClapboard: PbrTextureSet;
   classroomWood: PbrTextureSet;
+  darkWood: PbrTextureSet;
+  paintedMetal: PbrTextureSet;
+  linenFabric: PbrTextureSet;
   chalkboard: THREE.CanvasTexture;
   chalkboardNight: THREE.CanvasTexture;
   corkboard: THREE.CanvasTexture;
@@ -39,6 +42,8 @@ export interface TsukikageTextures {
   plateYellow: THREE.CanvasTexture;
   windowCurtain: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
+  edgeGrime: THREE.CanvasTexture;
+  lightPool: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -95,11 +100,13 @@ function blendPixel(data: Uint8ClampedArray, idx: number, r: number, g: number, 
 export function createTsukikageTextures(
   maxAnisotropy: number,
   isSoftwareGl: boolean,
+  isPhone = false,
 ): TsukikageTextures {
   const created: THREE.CanvasTexture[] = [];
-  const mainSize = isSoftwareGl ? 512 : 1024;
-  const fineSize = isSoftwareGl ? 512 : 1024;
-  const aniso = Math.max(1, Math.min(maxAnisotropy, isSoftwareGl ? 2 : 16));
+  const cap512 = isSoftwareGl || isPhone;
+  const mainSize = cap512 ? 512 : 1024;
+  const fineSize = cap512 ? 512 : 1024;
+  const aniso = Math.max(1, Math.min(maxAnisotropy, isSoftwareGl ? 2 : isPhone ? 4 : 16));
 
   const reg = (
     canvas: HTMLCanvasElement,
@@ -214,36 +221,61 @@ export function createTsukikageTextures(
     };
   };
 
-  // 2. Concrete Sidewalk paving slabs
+  // 2. Concrete Sidewalk paving slabs (with roughness variation + damp edge grime)
   const sidewalk = ((): PbrTextureSet => {
     const s = fineSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
+    const [r, rctx] = makeCanvas(s, s);
     const rng = mulberry32(202);
-    ctx.fillStyle = '#8b8a84';
+    ctx.fillStyle = '#7e7d77';
     ctx.fillRect(0, 0, s, s);
     bctx.fillStyle = '#b0b0b0';
     bctx.fillRect(0, 0, s, s);
+    rctx.fillStyle = '#c8c8c8';
+    rctx.fillRect(0, 0, s, s);
 
     const grid = 4;
     const step = s / grid;
     for (let gy = 0; gy < grid; gy++) {
       for (let gx = 0; gx < grid; gx++) {
-        const shade = 128 + Math.floor((rng() - 0.5) * 18);
+        const shade = 118 + Math.floor((rng() - 0.5) * 20);
         ctx.fillStyle = `rgb(${shade},${shade - 1},${shade - 5})`;
         ctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
         bctx.fillStyle = '#d4d4d4';
         bctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
+        const rv = 175 + Math.floor(rng() * 55);
+        rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+        rctx.fillRect(gx * step + 3, gy * step + 3, step - 6, step - 6);
       }
     }
+    // Subtle dark moisture/mossy patches
+    for (let i = 0; i < 22; i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      const rad = s * (0.04 + rng() * 0.1);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      g.addColorStop(0, rng() > 0.35 ? 'rgba(42,42,38,0.28)' : 'rgba(54,62,46,0.22)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+
+      const rg = rctx.createRadialGradient(x, y, 0, x, y, rad);
+      rg.addColorStop(0, 'rgba(95,95,95,0.45)');
+      rg.addColorStop(1, 'rgba(200,200,200,0)');
+      rctx.fillStyle = rg;
+      rctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
     addSpeckle(ctx, s, s, isSoftwareGl ? 3000 : 12000, rng, 2, 2, (_px, _py, data, idx) => {
-      if (rng() > 0.5) blendPixel(data, idx, 60, 58, 54, 0.16);
-      else blendPixel(data, idx, 210, 208, 200, 0.14);
+      if (rng() > 0.5) blendPixel(data, idx, 54, 52, 48, 0.18);
+      else blendPixel(data, idx, 188, 185, 178, 0.14);
     });
-    ctx.strokeStyle = '#53524d';
+    ctx.strokeStyle = '#484742';
     ctx.lineWidth = 4;
     bctx.strokeStyle = '#202020';
     bctx.lineWidth = 5;
+    rctx.strokeStyle = '#e8e8e8';
+    rctx.lineWidth = 4;
     for (let i = 0; i <= grid; i++) {
       ctx.beginPath();
       ctx.moveTo(i * step, 0);
@@ -257,8 +289,18 @@ export function createTsukikageTextures(
       bctx.moveTo(0, i * step);
       bctx.lineTo(s, i * step);
       bctx.stroke();
+      rctx.beginPath();
+      rctx.moveTo(i * step, 0);
+      rctx.lineTo(i * step, s);
+      rctx.moveTo(0, i * step);
+      rctx.lineTo(s, i * step);
+      rctx.stroke();
     }
-    return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
+    return {
+      map: reg(c, true, 1, 1),
+      bumpMap: reg(b, false, 1, 1),
+      roughnessMap: reg(r, false, 1, 1),
+    };
   })();
 
   // 3. Yellow Tenji tactile paving block (Seijogakuen-mae ref)
@@ -565,22 +607,22 @@ export function createTsukikageTextures(
     return { map: reg(c, true, 1, 1), bumpMap: reg(b, false, 1, 1) };
   })();
 
-  // 10. Meiji White Clapboard (Kurokawa Residence, images__8__997b6f08.jpeg)
+  // 10. Meiji Weathered Clapboard (Kurokawa Residence)
   const mansionClapboard = ((): PbrTextureSet => {
     const s = fineSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
     const rng = mulberry32(808);
-    ctx.fillStyle = '#dddad0';
+    ctx.fillStyle = '#bab5a8';
     ctx.fillRect(0, 0, s, s);
     const boards = 24;
     const bh = s / boards;
     for (let i = 0; i < boards; i++) {
       const y = i * bh;
-      const tone = 212 + Math.floor((rng() - 0.5) * 14);
-      ctx.fillStyle = `rgb(${tone},${tone - 3},${tone - 10})`;
+      const tone = 176 + Math.floor((rng() - 0.5) * 18);
+      ctx.fillStyle = `rgb(${tone},${tone - 4},${tone - 11})`;
       ctx.fillRect(0, y, s, bh - 2);
-      ctx.fillStyle = '#8b877d';
+      ctx.fillStyle = '#757066';
       ctx.fillRect(0, y + bh - 2, s, 2);
 
       bctx.fillStyle = '#dcdcdc';
@@ -588,6 +630,11 @@ export function createTsukikageTextures(
       bctx.fillStyle = '#404040';
       bctx.fillRect(0, y + bh - 2, s, 2);
     }
+    const grime = ctx.createLinearGradient(0, s * 0.6, 0, s);
+    grime.addColorStop(0, 'rgba(42,40,34,0)');
+    grime.addColorStop(1, 'rgba(42,40,34,0.34)');
+    ctx.fillStyle = grime;
+    ctx.fillRect(0, s * 0.6, s, s * 0.4);
     return { map: reg(c, true, 2, 2), bumpMap: reg(b, false, 2, 2) };
   })();
 
@@ -643,9 +690,152 @@ export function createTsukikageTextures(
     };
   };
 
+  // 11b. Stained Dark Walnut / Hinoki Wood (desks, tabletops, baseboards, trim, wainscot)
+  const darkWood = ((): PbrTextureSet => {
+    const s = 256;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const [r, rctx] = makeCanvas(s, s);
+    const rng = mulberry32(955);
+    ctx.fillStyle = '#5c3f28';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, s, s);
+    rctx.fillStyle = '#929292';
+    rctx.fillRect(0, 0, s, s);
+
+    for (let y = 0; y < s; y += 2) {
+      const n = Math.sin(y * 0.22 + rng() * 0.6) * 0.5 + 0.5;
+      const rr = Math.round(74 + n * 28 + (rng() - 0.5) * 10);
+      const gg = Math.round(50 + n * 20 + (rng() - 0.5) * 8);
+      const bb = Math.round(32 + n * 12 + (rng() - 0.5) * 6);
+      ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+      ctx.fillRect(0, y, s, 2);
+      const bv = Math.round(108 + n * 48);
+      bctx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      bctx.fillRect(0, y, s, 2);
+      const rv = Math.round(102 + (1 - n) * 58);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(0, y, s, 2);
+    }
+    // Subtle wear scuffs
+    for (let i = 0; i < 18; i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      const w = 14 + rng() * 44;
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(32,20,10,0.18)' : 'rgba(130,96,62,0.14)';
+      ctx.fillRect(x, y, w, 2);
+      rctx.fillStyle = 'rgba(185,185,185,0.28)';
+      rctx.fillRect(x, y, w, 3);
+    }
+    return {
+      map: reg(c, true, 1, 1),
+      bumpMap: reg(b, false, 1, 1),
+      roughnessMap: reg(r, false, 1, 1),
+    };
+  })();
+
+  // 11c. Weathered Painted Enamel / Sheet Metal (appliances, cabinets, lockers, door leaves, AC)
+  const paintedMetal = ((): PbrTextureSet => {
+    const s = 256;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const [r, rctx] = makeCanvas(s, s);
+    const rng = mulberry32(977);
+    ctx.fillStyle = '#c8c6be';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#848484';
+    bctx.fillRect(0, 0, s, s);
+    rctx.fillStyle = '#8c8c8c';
+    rctx.fillRect(0, 0, s, s);
+
+    // Subtle vertical brushed streaks & mottling
+    for (let x = 0; x < s; x += 2) {
+      const v = 192 + Math.floor((rng() - 0.5) * 16);
+      ctx.fillStyle = `rgb(${v},${v - 1},${v - 5})`;
+      ctx.fillRect(x, 0, 2, s);
+      const rv = 115 + Math.floor(rng() * 52);
+      rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+      rctx.fillRect(x, 0, 2, s);
+    }
+    // Faint panel seam & lower grime edge
+    ctx.strokeStyle = 'rgba(72,70,64,0.28)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, s - 2, s - 2);
+    bctx.strokeStyle = '#3c3c3c';
+    bctx.lineWidth = 2;
+    bctx.strokeRect(1, 1, s - 2, s - 2);
+
+    const g = ctx.createLinearGradient(0, s * 0.72, 0, s);
+    g.addColorStop(0, 'rgba(60,58,52,0)');
+    g.addColorStop(1, 'rgba(60,58,52,0.18)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, s * 0.72, s, s * 0.28);
+
+    // Scuff dots & edge wear
+    for (let i = 0; i < 45; i++) {
+      const px = rng() * s;
+      const py = rng() * s;
+      ctx.fillStyle = rng() > 0.4 ? 'rgba(92,88,80,0.2)' : 'rgba(135,108,82,0.14)';
+      ctx.fillRect(px, py, 2 + rng() * 6, 1 + rng() * 3);
+      rctx.fillStyle = 'rgba(195,195,195,0.35)';
+      rctx.fillRect(px, py, 3 + rng() * 6, 2);
+    }
+    return {
+      map: reg(c, true, 1, 1),
+      bumpMap: reg(b, false, 1, 1),
+      roughnessMap: reg(r, false, 1, 1),
+    };
+  })();
+
+  // 11d. Woven Cotton / Linen Fabric (futon shiki, pillow, sheets, curtains)
+  const linenFabric = ((): PbrTextureSet => {
+    const s = 256;
+    const [c, ctx] = makeCanvas(s, s);
+    const [b, bctx] = makeCanvas(s, s);
+    const [r, rctx] = makeCanvas(s, s);
+    const rng = mulberry32(988);
+    ctx.fillStyle = '#b4ae9f';
+    ctx.fillRect(0, 0, s, s);
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, s, s);
+    rctx.fillStyle = '#e0e0e0';
+    rctx.fillRect(0, 0, s, s);
+
+    for (let y = 0; y < s; y += 3) {
+      const v = 174 + Math.floor((rng() - 0.5) * 14);
+      ctx.fillStyle = `rgb(${v},${v - 5},${v - 14})`;
+      ctx.fillRect(0, y, s, 2);
+      bctx.fillStyle = y % 6 === 0 ? '#9e9e9e' : '#6a6a6a';
+      bctx.fillRect(0, y, s, 2);
+    }
+    for (let x = 0; x < s; x += 3) {
+      ctx.fillStyle = x % 6 === 0 ? 'rgba(110,104,92,0.14)' : 'rgba(210,204,190,0.08)';
+      ctx.fillRect(x, 0, 1.5, s);
+    }
+    // Soft creases & slight use darkening
+    for (let i = 0; i < 16; i++) {
+      const x = rng() * s;
+      const y = rng() * s;
+      const rad = 20 + rng() * 44;
+      const cr = ctx.createRadialGradient(x, y, 0, x, y, rad);
+      cr.addColorStop(0, 'rgba(72,66,56,0.14)');
+      cr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = cr;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    return {
+      map: reg(c, true, 2, 2),
+      bumpMap: reg(b, false, 2, 2),
+      roughnessMap: reg(r, false, 2, 2),
+    };
+  })();
+
   // 12. Green Slate Chalkboard (day & night club version)
   const makeBoard = (night: boolean): THREE.CanvasTexture => {
-    const [c, ctx] = makeCanvas(1024, 384);
+    const scale = cap512 ? 0.5 : 1;
+    const [c, ctx] = makeCanvas(Math.round(1024 * scale), Math.round(384 * scale));
+    ctx.scale(scale, scale);
     const rng = mulberry32(night ? 1112 : 1111);
     ctx.fillStyle = night ? '#1c3028' : '#1d3c32';
     ctx.fillRect(0, 0, 1024, 384);
@@ -703,26 +893,57 @@ export function createTsukikageTextures(
   const chalkboard = makeBoard(false);
   const chalkboardNight = makeBoard(true);
 
-  // 13. Classroom Corkboard
+  // 13. Classroom Corkboard (with aged cork patina & faded pin-up notices)
   const corkboard = ((): THREE.CanvasTexture => {
     const [c, ctx] = makeCanvas(512, 512);
     const rng = mulberry32(1212);
-    ctx.fillStyle = '#a9855a';
+    ctx.fillStyle = '#9b774e';
     ctx.fillRect(0, 0, 512, 512);
     addSpeckle(ctx, 512, 512, 6500, rng, 3, 2, (_px, _py, data, idx) => {
-      if (rng() > 0.5) blendPixel(data, idx, 92, 62, 32, 0.22);
-      else blendPixel(data, idx, 218, 186, 142, 0.22);
+      if (rng() > 0.5) blendPixel(data, idx, 82, 54, 28, 0.24);
+      else blendPixel(data, idx, 198, 166, 122, 0.22);
+    });
+    // Faded paper notices & flyer scraps pinned to board
+    const papers = [
+      { x: 34, y: 78, w: 96, h: 124, col: '#c8c2b2' },
+      { x: 158, y: 124, w: 84, h: 108, col: '#b8bfa8' },
+      { x: 382, y: 92, w: 94, h: 118, col: '#c2bab0' },
+    ];
+    papers.forEach((p) => {
+      ctx.fillStyle = 'rgba(20,16,12,0.28)';
+      ctx.fillRect(p.x + 3, p.y + 4, p.w, p.h);
+      ctx.fillStyle = p.col;
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.fillStyle = 'rgba(42,38,34,0.38)';
+      for (let ln = 0; ln < 5; ln++) {
+        ctx.fillRect(p.x + 12, p.y + 22 + ln * 16, p.w - 28 - (ln % 2) * 14, 4);
+      }
+      ctx.fillStyle = '#a33d32';
+      ctx.beginPath();
+      ctx.arc(p.x + p.w * 0.5, p.y + 10, 4, 0, Math.PI * 2);
+      ctx.fill();
     });
     return reg(c, true, 2, 1);
   })();
 
-  // 14. Acoustic Ceiling Tile
+  // 14. Acoustic Ceiling Tile (muted warm grey + pinhole stipple + subtle water stains)
   const ceilingTile = ((): THREE.CanvasTexture => {
     const [c, ctx] = makeCanvas(512, 512);
     const rng = mulberry32(1313);
-    ctx.fillStyle = '#d4d0c5';
+    ctx.fillStyle = '#b6b1a5';
     ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = '#aba79c';
+    for (let i = 0; i < 6; i++) {
+      const x = rng() * 512;
+      const y = rng() * 512;
+      const rad = 45 + rng() * 80;
+      const g = ctx.createRadialGradient(x, y, rad * 0.3, x, y, rad);
+      g.addColorStop(0, 'rgba(92,84,70,0.08)');
+      g.addColorStop(0.85, 'rgba(84,74,58,0.18)');
+      g.addColorStop(1, 'rgba(84,74,58,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    }
+    ctx.strokeStyle = '#8b877c';
     ctx.lineWidth = 4;
     for (let i = 0; i <= 2; i++) {
       ctx.beginPath();
@@ -732,32 +953,47 @@ export function createTsukikageTextures(
       ctx.lineTo(512, i * 256);
       ctx.stroke();
     }
-    addSpeckle(ctx, 512, 512, 2000, rng, 2, 2, (_px, _py, data, idx) => {
-      blendPixel(data, idx, 90, 88, 82, 0.18);
+    addSpeckle(ctx, 512, 512, 2600, rng, 2, 2, (_px, _py, data, idx) => {
+      blendPixel(data, idx, 72, 70, 64, 0.24);
     });
     return reg(c, true, 3, 3);
   })();
 
-  // 15. Apartment Wallpaper (lazy fallback)
+  // 15. Apartment Wallpaper (lazy fallback with roughnessMap)
   const buildWallpaper = (): PbrTextureSet => {
     const s = fineSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
+    const [r, rctx] = makeCanvas(s, s);
     const rng = mulberry32(1414);
-    ctx.fillStyle = '#d6d1c6';
+    ctx.fillStyle = '#beb8ab';
     ctx.fillRect(0, 0, s, s);
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, s, s);
+    rctx.fillStyle = '#d4d4d4';
+    rctx.fillRect(0, 0, s, s);
     for (let x = 0; x < s; x += 4) {
-      ctx.fillStyle = x % 8 === 0 ? 'rgba(180,174,160,0.22)' : 'rgba(240,236,228,0.14)';
+      ctx.fillStyle = x % 8 === 0 ? 'rgba(150,144,130,0.26)' : 'rgba(218,214,205,0.14)';
       ctx.fillRect(x, 0, 2, s);
-      bctx.fillStyle = x % 8 === 0 ? '#707070' : '#969696';
+      bctx.fillStyle = x % 8 === 0 ? '#6e6e6e' : '#9a9a9a';
       bctx.fillRect(x, 0, 2, s);
+      rctx.fillStyle = x % 8 === 0 ? '#c4c4c4' : '#e2e2e2';
+      rctx.fillRect(x, 0, 2, s);
     }
+    // Slight lower wall damp stain
+    const wg = ctx.createLinearGradient(0, s * 0.72, 0, s);
+    wg.addColorStop(0, 'rgba(64,58,48,0)');
+    wg.addColorStop(1, 'rgba(64,58,48,0.24)');
+    ctx.fillStyle = wg;
+    ctx.fillRect(0, s * 0.72, s, s * 0.28);
     addSpeckle(ctx, s, s, 2000, rng, 2, 2, (_px, _py, data, idx) => {
-      blendPixel(data, idx, 90, 84, 74, 0.06);
+      blendPixel(data, idx, 78, 72, 62, 0.08);
     });
-    return { map: reg(c, true, 2, 1), bumpMap: reg(b, false, 2, 1) };
+    return {
+      map: reg(c, true, 2, 1),
+      bumpMap: reg(b, false, 2, 1),
+      roughnessMap: reg(r, false, 2, 1),
+    };
   };
 
   // 16. Woven Tatami Mat (lazy fallback)
@@ -785,10 +1021,10 @@ export function createTsukikageTextures(
   // 17. Kitchen Subway Tile (lazy fallback) & Bath Checkerboard Tile
   const buildKitchenTile = (): THREE.CanvasTexture => {
     const [c, ctx] = makeCanvas(512, 512);
-    ctx.fillStyle = '#d6d8d4';
+    ctx.fillStyle = '#bcbeb9';
     ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = '#a2a6a0';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#7e827c';
+    ctx.lineWidth = 4;
     for (let y = 0; y < 8; y++) {
       const yy = y * 64;
       const off = (y % 2) * 32;
@@ -812,10 +1048,13 @@ export function createTsukikageTextures(
     const sz = 256 / cells;
     for (let y = 0; y < cells; y++) {
       for (let x = 0; x < cells; x++) {
-        ctx.fillStyle = (x + y) % 2 === 0 ? '#2b2d30' : '#dad8d0';
-        ctx.fillRect(x * sz, y * sz, sz, sz);
+        ctx.fillStyle = (x + y) % 2 === 0 ? '#24272c' : '#b8b6ad';
+        ctx.fillRect(x * sz + 2, y * sz + 2, sz - 4, sz - 4);
       }
     }
+    ctx.strokeStyle = '#484a48';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(0, 0, 256, 256);
     return reg(c, true, 2, 2);
   })();
 
@@ -824,20 +1063,31 @@ export function createTsukikageTextures(
     const s = mainSize;
     const [c, ctx] = makeCanvas(s, s);
     const [b, bctx] = makeCanvas(s, s);
+    const [r, rctx] = makeCanvas(s, s);
     const rng = mulberry32(1616);
     ctx.fillStyle = '#4c4f4c';
     ctx.fillRect(0, 0, s, s);
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, s, s);
+    rctx.fillStyle = '#e0e0e0';
+    rctx.fillRect(0, 0, s, s);
     for (let i = 0; i < 70; i++) {
       const x = rng() * s;
       const y = rng() * s;
       const rad = s * (0.04 + rng() * 0.14);
+      const isDamp = rng() > 0.35;
       const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
-      g.addColorStop(0, rng() > 0.35 ? 'rgba(28,32,26,0.48)' : 'rgba(92,98,86,0.22)');
+      g.addColorStop(0, isDamp ? 'rgba(28,32,26,0.48)' : 'rgba(92,98,86,0.22)');
       g.addColorStop(1, 'rgba(76,79,76,0)');
       ctx.fillStyle = g;
       ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      if (isDamp) {
+        const rg = rctx.createRadialGradient(x, y, 0, x, y, rad);
+        rg.addColorStop(0, 'rgba(72,72,72,0.58)');
+        rg.addColorStop(1, 'rgba(224,224,224,0)');
+        rctx.fillStyle = rg;
+        rctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+      }
     }
     // Formwork lines
     ctx.strokeStyle = 'rgba(22,24,22,0.45)';
@@ -868,7 +1118,7 @@ export function createTsukikageTextures(
     }
     ctx.putImageData(bcImg, 0, 0);
     bctx.putImageData(bbImg, 0, 0);
-    return { map: reg(c, true, 2, 1), bumpMap: reg(b, false, 2, 1) };
+    return { map: reg(c, true, 2, 1), bumpMap: reg(b, false, 2, 1), roughnessMap: reg(r, false, 2, 1) };
   };
 
   // 19. Tree Bark
@@ -891,13 +1141,15 @@ export function createTsukikageTextures(
     return { map: reg(c, true, 1, 2), bumpMap: reg(b, false, 1, 2) };
   })();
 
-  // 20. Japanese Vending Machine Front (images__10__fa101935.jpeg)
+  // 20. Japanese Vending Machine Front (muted weathered enamel, avoids pure-white blowout)
   const vendingFront = ((): THREE.CanvasTexture => {
-    const [c, ctx] = makeCanvas(512, 1024);
-    ctx.fillStyle = '#eef2f5';
+    const scale = cap512 ? 0.5 : 1;
+    const [c, ctx] = makeCanvas(Math.round(512 * scale), Math.round(1024 * scale));
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#c8cfd4';
     ctx.fillRect(0, 0, 512, 1024);
     // Blue/teal diagonal stripes matching ref
-    ctx.fillStyle = '#0e69a0';
+    ctx.fillStyle = '#125a88';
     ctx.beginPath();
     ctx.moveTo(0, 620);
     ctx.lineTo(512, 460);
@@ -905,7 +1157,7 @@ export function createTsukikageTextures(
     ctx.lineTo(0, 1024);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#299c72';
+    ctx.fillStyle = '#268462';
     ctx.beginPath();
     ctx.moveTo(0, 595);
     ctx.lineTo(512, 435);
@@ -914,38 +1166,43 @@ export function createTsukikageTextures(
     ctx.closePath();
     ctx.fill();
     // Header logo
-    ctx.fillStyle = '#0e5888';
+    ctx.fillStyle = '#0f4c75';
     ctx.font = '700 42px "DM Sans", sans-serif';
     ctx.fillText('YOKER', 36, 78);
     // Display window frame
     ctx.fillStyle = '#18242c';
     ctx.fillRect(28, 104, 456, 360);
-    ctx.fillStyle = '#f8fcff';
+    ctx.fillStyle = '#cdd9e2';
     ctx.fillRect(36, 112, 440, 344);
     // 3 rows of bottles/cans
-    const drinkColors = ['#c9382e', '#1f70a8', '#2f915a', '#e8a22a', '#6d4c3d', '#3ca0c4'];
+    const drinkColors = ['#b0342b', '#1f6496', '#2a7d50', '#c98d28', '#5c4235', '#3488a6'];
     for (let r = 0; r < 3; r++) {
       const sy = 132 + r * 112;
-      ctx.fillStyle = '#d4dde2';
+      ctx.fillStyle = '#aeb8be';
       ctx.fillRect(42, sy + 72, 428, 10);
       for (let i = 0; i < 8; i++) {
         const dx = 56 + i * 51;
         ctx.fillStyle = drinkColors[(i + r * 2) % drinkColors.length];
         ctx.fillRect(dx, sy + 14, 34, 56);
-        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.fillStyle = 'rgba(235,240,244,0.45)';
         ctx.fillRect(dx + 4, sy + 22, 8, 38);
         // Price button
-        ctx.fillStyle = r === 2 ? '#e04e3e' : '#1e7ab8';
+        ctx.fillStyle = r === 2 ? '#c24638' : '#1e6ca2';
         ctx.fillRect(dx + 2, sy + 84, 30, 12);
       }
     }
-    // Pickup slot
+    // Pickup slot + lower road grime
     ctx.fillStyle = '#20262b';
     ctx.fillRect(58, 770, 396, 130);
-    ctx.fillStyle = '#404850';
+    ctx.fillStyle = '#394048';
     ctx.fillRect(68, 782, 376, 102);
+    const kick = ctx.createLinearGradient(0, 880, 0, 1024);
+    kick.addColorStop(0, 'rgba(18,20,22,0)');
+    kick.addColorStop(1, 'rgba(18,20,22,0.45)');
+    ctx.fillStyle = kick;
+    ctx.fillRect(0, 880, 512, 144);
     // Coin & bill slot panel
-    ctx.fillStyle = '#c4cfd6';
+    ctx.fillStyle = '#a8b2b8';
     ctx.fillRect(320, 500, 152, 160);
     ctx.fillStyle = '#182026';
     ctx.fillRect(344, 534, 104, 18);
@@ -953,7 +1210,7 @@ export function createTsukikageTextures(
     return reg(c, true, 1, 1, false);
   })();
 
-  // 21. Japanese Signs (images__11, seijogakuenmae, images__10)
+  // 21. Japanese Signs
   const makeSign = (
     w: number,
     h: number,
@@ -986,18 +1243,29 @@ export function createTsukikageTextures(
     return reg(c, true, 1, 1, false);
   };
 
-  const chochinLabel = makeSign(256, 256, '#d94828', '#1f120c', ['おでん'], true);
-  const signYellow1 = makeSign(128, 512, '#e8c426', '#181814', ['中華そば'], true);
-  const signYellow2 = makeSign(256, 256, '#e6cf3a', '#1e1c14', ['福'], false);
-  const signPharmacy = makeSign(160, 512, '#f0f0ec', '#222426', ['処方せん受付'], true);
+  const chochinLabel = makeSign(256, 256, '#c44226', '#1f120c', ['おでん'], true);
+  const signYellow1 = makeSign(128, 512, '#c8a824', '#181814', ['中華そば'], true);
+  const signYellow2 = makeSign(256, 256, '#c8b232', '#1e1c14', ['福'], false);
+  const signPharmacy = makeSign(160, 512, '#c4c6c0', '#222426', ['処方せん受付'], true);
   const signKonbini = ((): THREE.CanvasTexture => {
-    const [c, ctx] = makeCanvas(1024, 220);
-    ctx.fillStyle = '#f6f8fa';
+    const scale = cap512 ? 0.5 : 1;
+    const [c, ctx] = makeCanvas(Math.round(1024 * scale), Math.round(220 * scale));
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#c8cfd4';
     ctx.fillRect(0, 0, 1024, 220);
-    ctx.fillStyle = '#1d7a5e';
+    ctx.fillStyle = '#1b6d54';
     ctx.fillRect(0, 0, 1024, 52);
-    ctx.fillStyle = '#d96e2c';
+    ctx.fillStyle = '#bf6026';
     ctx.fillRect(0, 168, 1024, 52);
+    // Panel seam joints
+    ctx.strokeStyle = 'rgba(24,28,32,0.28)';
+    ctx.lineWidth = 3;
+    for (let x = 256; x < 1024; x += 256) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 220);
+      ctx.stroke();
+    }
     ctx.fillStyle = '#192228';
     ctx.font = '700 72px "DM Sans", sans-serif';
     ctx.textAlign = 'center';
@@ -1005,23 +1273,28 @@ export function createTsukikageTextures(
     ctx.fillText('AOBA MART   24H', 512, 112);
     return reg(c, true, 1, 1, false);
   })();
-  const signNoParking = makeSign(256, 128, '#288664', '#f2f5f2', ['駐車禁止', 'NO PARKING']);
-  const signStop = makeSign(256, 256, '#c42e28', '#f5f2ee', ['止まれ']);
-  const plateYellow = makeSign(256, 128, '#e8c632', '#1c1c18', ['練馬 580', '・42-18']);
+  const signNoParking = makeSign(256, 128, '#267256', '#d6dad6', ['駐車禁止', 'NO PARKING']);
+  const signStop = makeSign(256, 256, '#b02a24', '#dcd8d2', ['止まれ']);
+  const plateYellow = makeSign(256, 128, '#cfa92c', '#1c1c18', ['練馬 580', '・42-18']);
 
   // 22. Curtain fabric
   const windowCurtain = ((): THREE.CanvasTexture => {
     const [c, ctx] = makeCanvas(256, 512);
-    ctx.fillStyle = '#dad0bc';
+    ctx.fillStyle = '#b9ae98';
     ctx.fillRect(0, 0, 256, 512);
     for (let x = 0; x < 256; x += 28) {
       const g = ctx.createLinearGradient(x, 0, x + 28, 0);
-      g.addColorStop(0, 'rgba(130,118,98,0.28)');
-      g.addColorStop(0.5, 'rgba(248,242,228,0.22)');
-      g.addColorStop(1, 'rgba(130,118,98,0.28)');
+      g.addColorStop(0, 'rgba(92,84,70,0.34)');
+      g.addColorStop(0.5, 'rgba(218,210,192,0.22)');
+      g.addColorStop(1, 'rgba(92,84,70,0.34)');
       ctx.fillStyle = g;
       ctx.fillRect(x, 0, 28, 512);
     }
+    const hem = ctx.createLinearGradient(0, 380, 0, 512);
+    hem.addColorStop(0, 'rgba(46,40,34,0)');
+    hem.addColorStop(1, 'rgba(46,40,34,0.26)');
+    ctx.fillStyle = hem;
+    ctx.fillRect(0, 380, 256, 132);
     return reg(c, true, 1, 1);
   })();
 
@@ -1029,11 +1302,36 @@ export function createTsukikageTextures(
   const contactShadow = ((): THREE.CanvasTexture => {
     const [c, ctx] = makeCanvas(256, 256);
     const g = ctx.createRadialGradient(128, 128, 12, 128, 128, 120);
-    g.addColorStop(0, 'rgba(0,0,0,0.62)');
-    g.addColorStop(0.55, 'rgba(0,0,0,0.26)');
+    g.addColorStop(0, 'rgba(0,0,0,0.68)');
+    g.addColorStop(0.55, 'rgba(0,0,0,0.28)');
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 256, 256);
+    return reg(c, true, 1, 1, false);
+  })();
+
+  // 23b. Vertical wall/curb seam grime gradient decal
+  const edgeGrime = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(64, 128);
+    const g = ctx.createLinearGradient(0, 128, 0, 0);
+    g.addColorStop(0, 'rgba(10,11,10,0.62)');
+    g.addColorStop(0.45, 'rgba(14,15,12,0.24)');
+    g.addColorStop(1, 'rgba(14,15,12,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 64, 128);
+    return reg(c, true, 1, 1, false);
+  })();
+
+  // 24. Additive soft radial ground light pool (fakes streetlamp & storefront pools at zero light cost)
+  const lightPool = ((): THREE.CanvasTexture => {
+    const [c, ctx] = makeCanvas(128, 128);
+    const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 62);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,0.45)');
+    g.addColorStop(0.75, 'rgba(255,255,255,0.1)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
     return reg(c, true, 1, 1, false);
   })();
 
@@ -1072,6 +1370,9 @@ export function createTsukikageTextures(
     get classroomWood() {
       return (_classroomWood ??= buildClassroomWood());
     },
+    darkWood,
+    paintedMetal,
+    linenFabric,
     chalkboard,
     chalkboardNight,
     corkboard,
@@ -1101,6 +1402,8 @@ export function createTsukikageTextures(
     plateYellow,
     windowCurtain,
     contactShadow,
+    edgeGrime,
+    lightPool,
     dispose: () => {
       created.forEach((t) => t.dispose());
     },

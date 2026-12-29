@@ -1,4 +1,5 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { optimizeStaticMeshes } from './meshBatch';
 import type { GpuPbrLibrary } from './pbrTextures';
 import { buildApartmentShowcase } from './scenes/apartmentShowcase';
 import {
@@ -25,7 +26,7 @@ export interface BuiltWorld {
   bounds: Aabb2D;
   surface: 'wood' | 'asphalt' | 'concrete' | 'tile';
   updateMood: (mood: TimeMood, flags?: { lightsOff?: boolean }) => void;
-  flickerLights: THREE.PointLight[];
+  flickerLights: THREE.Light[];
   // Dynamic prop refs
   refs: {
     fridgePivot?: THREE.Group;
@@ -58,18 +59,37 @@ export function buildWorld(
   tex: TsukikageTextures,
   pbrLib?: GpuPbrLibrary | null,
 ): BuiltWorld {
+  let world: BuiltWorld;
   switch (sceneId) {
     case 'apartment':
-      return buildApartmentShowcase(tex, pbrLib);
+      world = buildApartmentShowcase(tex, pbrLib);
+      break;
     case 'street':
-      return buildStreetRebuild(tex, pbrLib);
+      world = buildStreetRebuild(tex, pbrLib);
+      break;
     case 'classroom':
-      return buildClassroomRebuild(tex, pbrLib);
+      world = buildClassroomRebuild(tex, pbrLib);
+      break;
     case 'konbini':
-      return buildKonbiniRebuild(tex, pbrLib);
+      world = buildKonbiniRebuild(tex, pbrLib);
+      break;
     case 'oldwing':
-      return buildOldWingRebuild(tex, pbrLib);
+      world = buildOldWingRebuild(tex, pbrLib);
+      break;
     case 'basement':
-      return buildBasementRebuild(tex, pbrLib);
+      world = buildBasementRebuild(tex, pbrLib);
+      break;
   }
+
+  const excluded = new Set<THREE.Object3D>();
+  for (const val of Object.values(world.refs)) {
+    if (!val) continue;
+    if (Array.isArray(val)) {
+      val.forEach((v) => excluded.add(v));
+    } else {
+      excluded.add(val);
+    }
+  }
+  optimizeStaticMeshes(world.root, excluded);
+  return world;
 }

@@ -10,10 +10,10 @@
   html,
   body,
   #root {
-    width: 100vw;
-    width: 100dvw;
-    height: 100vh;
-    height: 100dvh;
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -25,13 +25,31 @@
     user-select: none;
     -webkit-user-select: none;
     -webkit-touch-callout: none;
+    -webkit-user-drag: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  *,
+  *::before,
+  *::after {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
     -webkit-tap-highlight-color: transparent;
   }
 
   button,
   input {
     font-family: inherit;
+    touch-action: manipulation;
   }
+}
+
+.tsuki-scroll-panel {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
 }
 
 .tsuki-vignette {
@@ -144,7 +162,7 @@
   display: none;
 }
 
-@media (orientation: portrait) and (max-width: 900px) {
+@media (orientation: portrait) and (pointer: coarse), (orientation: portrait) and (max-width: 760px) {
   .tsuki-rotate-guard {
     display: flex;
   }

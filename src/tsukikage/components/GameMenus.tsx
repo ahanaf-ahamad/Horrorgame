@@ -1,4 +1,4 @@
-import { Volume2, VolumeX, RotateCcw, X } from 'lucide-react';
+import { Maximize2, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
 import type { GameSettings, GameSnapshot, QualityMode, SaveSlotSummary, TouchMode } from '../types';
 
 interface MainMenuProps {
@@ -10,6 +10,7 @@ interface MainMenuProps {
   onSettings: () => void;
   onCredits: () => void;
   onToggleMute: () => void;
+  onFullscreen?: () => void;
   onHover: () => void;
 }
 
@@ -22,42 +23,55 @@ export function MainMenu({
   onSettings,
   onCredits,
   onToggleMute,
+  onFullscreen,
   onHover,
 }: MainMenuProps) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between select-none">
       <div className="tsuki-menu-scrim pointer-events-none absolute inset-0" />
 
-      <div className="relative flex h-full w-full flex-col justify-between px-8 py-8 sm:px-14 sm:py-11">
+      <div className="relative flex h-full w-full flex-col justify-between pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] sm:px-12 sm:py-8">
         {/* Top quiet line */}
         <div className="flex items-center justify-between">
-          <span className="text-xs tracking-[0.26em] text-[#ece8df]/60 uppercase">
+          <span className="text-[11px] tracking-[0.24em] text-[#ece8df]/62 uppercase sm:text-xs">
             Suginami Suburb · Part I
           </span>
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-            className="pointer-events-auto flex h-11 w-11 items-center justify-center rounded-full border border-[#ece8df]/18 bg-[#0b0d12]/70 text-[#ece8df]/85 transition-colors hover:border-[#ece8df]/45 hover:text-white focus-visible:outline-2 focus-visible:outline-[#d95d4c]"
-          >
-            {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-          </button>
+          <div className="pointer-events-auto flex items-center gap-2">
+            {onFullscreen && (
+              <button
+                type="button"
+                onClick={onFullscreen}
+                aria-label="Enter fullscreen"
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#ece8df]/18 bg-[#0b0d12]/70 text-[#ece8df]/85 transition-colors hover:border-[#ece8df]/45 hover:text-white sm:h-10 sm:w-10"
+              >
+                <Maximize2 className="h-4 w-4" />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#ece8df]/18 bg-[#0b0d12]/70 text-[#ece8df]/85 transition-colors hover:border-[#ece8df]/45 hover:text-white focus-visible:outline-2 focus-visible:outline-[#d95d4c] sm:h-10 sm:w-10"
+            >
+              {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
 
-        {/* Left-anchored title & clean editorial action stack */}
-        <div className="my-auto max-w-md">
-          <p className="font-serif text-lg tracking-[0.42em] text-[#d95d4c]">月影</p>
+        {/* Left-anchored title & clean editorial action stack sized cleanly for mobile landscape */}
+        <div className="my-auto max-w-md py-1">
+          <p className="font-serif text-sm tracking-[0.42em] text-[#d95d4c] sm:text-lg">月影</p>
           <h1
-            className="mt-1 font-serif text-5xl font-semibold tracking-[0.04em] text-[#f5f2eb] sm:text-6xl"
+            className="mt-0.5 font-serif text-4xl font-semibold tracking-[0.04em] text-[#f5f2eb] sm:text-5xl md:text-6xl"
             style={{ textWrap: 'balance' }}
           >
             Tsukikage
           </h1>
-          <p className="mt-2 text-sm tracking-[0.18em] text-[#ece8df]/70 uppercase">
+          <p className="mt-1 text-xs tracking-[0.18em] text-[#ece8df]/70 uppercase sm:text-sm">
             After the Bell
           </p>
 
-          <nav className="pointer-events-auto mt-9 flex flex-col items-start gap-2.5">
+          <nav className="pointer-events-auto mt-3.5 flex flex-col items-start gap-0.5 sm:mt-7 sm:gap-2">
             <MenuButton label="New Game" primary onClick={onNewGame} onHover={onHover} />
             {hasAnySave && (
               <MenuButton label="Continue" onClick={onContinue} onHover={onHover} />
@@ -69,9 +83,9 @@ export function MainMenu({
         </div>
 
         {/* Quiet bottom metadata */}
-        <div className="flex items-center justify-between text-xs text-[#ece8df]/50">
+        <div className="flex items-center justify-between text-[11px] text-[#ece8df]/50 sm:text-xs">
           <span>First-Person Psychological Horror</span>
-          <span>Desktop &amp; Android Landscape</span>
+          <span>Landscape Fullscreen</span>
         </div>
       </div>
     </div>
@@ -94,17 +108,17 @@ function MenuButton({
       type="button"
       onMouseEnter={onHover}
       onClick={onClick}
-      className={`group flex min-h-[44px] items-center gap-3 whitespace-nowrap pr-6 text-left transition-all duration-150 focus-visible:outline-2 focus-visible:outline-[#d95d4c] ${
+      className={`group flex min-h-[34px] items-center gap-3 pr-6 text-left whitespace-nowrap transition-all duration-150 focus-visible:outline-2 focus-visible:outline-[#d95d4c] sm:min-h-[42px] ${
         primary
-          ? 'text-lg font-medium text-[#f5f2eb] hover:text-[#ff8978]'
-          : 'text-[15px] font-normal text-[#ece8df]/72 hover:text-[#f5f2eb]'
+          ? 'text-base font-medium text-[#f5f2eb] hover:text-[#ff8978] sm:text-lg'
+          : 'text-sm font-normal text-[#ece8df]/74 hover:text-[#f5f2eb] sm:text-[15px]'
       }`}
     >
       <span
         aria-hidden="true"
         className={`h-[1.5px] transition-all duration-150 ${
           primary
-            ? 'w-7 bg-[#d95d4c] group-hover:w-11'
+            ? 'w-6 bg-[#d95d4c] group-hover:w-10 sm:w-7'
             : 'w-3 bg-[#ece8df]/30 group-hover:w-7 group-hover:bg-[#d95d4c]'
         }`}
       />
@@ -144,7 +158,7 @@ export function LoadingScreen({
       role="status"
       aria-live="polite"
       aria-label={`Loading ${pct}%`}
-      className="fixed inset-0 z-30 flex flex-col justify-between overflow-hidden bg-[#050608] text-[#ece8df]"
+      className="fixed inset-0 z-30 flex flex-col justify-between overflow-hidden bg-[#050608] text-[#ece8df] select-none"
     >
       {/* Layered atmospheric backdrop */}
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_46%,rgba(217,93,76,0.12)_0%,rgba(16,20,28,0.45)_38%,rgba(5,6,8,0.98)_76%)]" />
@@ -153,31 +167,25 @@ export function LoadingScreen({
       <div className="tsuki-vignette pointer-events-none absolute inset-0" />
 
       {/* Top quiet editorial bar */}
-      <header className="relative z-10 flex items-center justify-between px-8 pt-7 text-xs sm:px-14 sm:pt-9">
-        <div className="flex items-center gap-2.5 tracking-[0.24em] text-[#ece8df]/55 uppercase">
+      <header className="relative z-10 flex items-center justify-between pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pl-[max(1.25rem,env(safe-area-inset-left))] text-[11px] sm:px-14 sm:pt-8 sm:text-xs">
+        <div className="flex items-center gap-2 tracking-[0.2em] text-[#ece8df]/55 uppercase">
           <span>Suginami Suburb</span>
           <span aria-hidden="true">·</span>
           <span>{chapterLabel || 'Part I'}</span>
         </div>
-        <div className="flex items-center gap-2.5 font-serif text-xs tracking-[0.26em] text-[#ece8df]/70">
+        <div className="flex items-center gap-2 font-serif tracking-[0.22em] text-[#ece8df]/70">
           <span className="text-[#d95d4c]">月影</span>
           <span aria-hidden="true" className="text-[#ece8df]/30">·</span>
           <span className="uppercase">After the Bell</span>
         </div>
       </header>
 
-      {/* Center eclipse seal & film intertitle lore note */}
-      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-8 text-center">
-        <div className="relative flex h-36 w-36 items-center justify-center sm:h-40 sm:w-40">
-          {/* Breathing vermilion moon halo */}
-          <div className="tsuki-eclipse-glow absolute inset-2 rounded-full bg-[radial-gradient(circle,rgba(217,93,76,0.22)_0%,rgba(217,93,76,0.06)_48%,transparent_72%)]" />
+      {/* Center eclipse seal & lore note sized cleanly for phone landscape */}
+      <main className="relative z-10 flex flex-1 flex-col items-center justify-center px-6 text-center">
+        <div className="relative flex h-24 w-24 items-center justify-center sm:h-32 sm:w-32">
+          <div className="tsuki-eclipse-glow absolute inset-1.5 rounded-full bg-[radial-gradient(circle,rgba(217,93,76,0.22)_0%,rgba(217,93,76,0.06)_48%,transparent_72%)]" />
 
-          {/* Precision SVG eclipse progress ring */}
-          <svg
-            viewBox="0 0 120 120"
-            className="h-full w-full -rotate-90"
-            aria-hidden="true"
-          >
+          <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden="true">
             <circle
               cx="60"
               cy="60"
@@ -209,32 +217,29 @@ export function LoadingScreen({
             />
           </svg>
 
-          {/* Inner crescent silhouette + Japanese seal */}
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-serif text-2xl tracking-[0.22em] text-[#f5f2eb] drop-shadow-[0_0_12px_rgba(217,93,76,0.35)] sm:text-[26px]">
+            <span className="font-serif text-lg tracking-[0.2em] text-[#f5f2eb] drop-shadow-[0_0_12px_rgba(217,93,76,0.35)] sm:text-2xl">
               月影
             </span>
           </div>
         </div>
 
-        <h2 className="mt-5 font-serif text-2xl font-medium tracking-[0.12em] text-[#f5f2eb] sm:text-3xl">
+        <h2 className="mt-2.5 font-serif text-xl font-medium tracking-[0.12em] text-[#f5f2eb] sm:mt-4 sm:text-2xl">
           Tsukikage
         </h2>
 
-        <div className="mt-5 flex max-w-xl items-center gap-4 border-l border-[#d95d4c]/65 pl-4 text-left">
-          <p className="font-serif text-sm leading-relaxed text-[#ece8df]/82 sm:text-base">
+        <div className="mt-2.5 flex max-w-xl items-center gap-3 border-l border-[#d95d4c]/65 pl-3.5 text-left sm:mt-4">
+          <p className="font-serif text-xs leading-relaxed text-[#ece8df]/84 sm:text-sm">
             {hint}
           </p>
         </div>
       </main>
 
       {/* Bottom architectural loading rail */}
-      <footer className="relative z-10 px-8 pb-7 sm:px-14 sm:pb-10">
-        <div className="mb-2.5 flex items-baseline justify-between gap-4 text-xs">
-          <span className="tracking-[0.18em] text-[#ece8df]/70 uppercase">
-            {statusLine}
-          </span>
-          <span className="font-mono text-sm tabular-nums text-[#f5f2eb]">
+      <footer className="relative z-10 pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(0.8rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] sm:px-14 sm:pb-8">
+        <div className="mb-2 flex items-baseline justify-between gap-4 text-[11px] sm:text-xs">
+          <span className="tracking-[0.16em] text-[#ece8df]/70 uppercase">{statusLine}</span>
+          <span className="font-mono text-xs tabular-nums text-[#f5f2eb] sm:text-sm">
             {String(pct).padStart(2, '0')}%
           </span>
         </div>
@@ -249,7 +254,7 @@ export function LoadingScreen({
           />
         </div>
 
-        <div className="mt-3 flex items-center justify-between text-[11px] tracking-[0.14em] text-[#ece8df]/42">
+        <div className="mt-2 flex items-center justify-between text-[10px] tracking-[0.14em] text-[#ece8df]/45 sm:text-[11px]">
           <span>Headphones recommended for spatial audio</span>
           <span className="hidden sm:inline">Press Space or E to advance story text</span>
         </div>
@@ -277,15 +282,17 @@ export function BlackStoryScreen({
     <button
       type="button"
       onClick={onAdvance}
-      className="fixed inset-0 z-30 flex flex-col items-center justify-center bg-[#040508] px-8 text-center focus-visible:outline-none"
+      className="fixed inset-0 z-30 flex touch-none flex-col items-center justify-center bg-[#040508] pr-[max(1.5rem,env(safe-area-inset-right))] pl-[max(1.5rem,env(safe-area-inset-left))] text-center focus-visible:outline-none"
     >
       {title && (
-        <span className="mb-5 text-xs tracking-[0.3em] text-[#d95d4c] uppercase">{title}</span>
+        <span className="mb-3 text-[11px] tracking-[0.28em] text-[#d95d4c] uppercase sm:mb-5 sm:text-xs">
+          {title}
+        </span>
       )}
-      <p className="max-w-2xl font-serif text-xl leading-[1.85] text-[#f0ece3] sm:text-2xl">
+      <p className="max-w-2xl font-serif text-lg leading-[1.8] text-[#f0ece3] sm:text-2xl">
         {text}
       </p>
-      <div className="mt-12 flex items-center gap-4 text-xs tracking-[0.18em] text-[#ece8df]/45 uppercase">
+      <div className="mt-8 flex items-center gap-4 text-[11px] tracking-[0.18em] text-[#ece8df]/48 uppercase sm:mt-12 sm:text-xs">
         <span className="font-mono tabular-nums">
           {index + 1} / {total}
         </span>
@@ -312,15 +319,15 @@ export function PauseMenu({
   onMenu: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#050609]/82 px-6">
-      <div className="w-full max-w-sm border border-[#ece8df]/15 bg-[#0c0e13] px-8 py-7">
-        <p className="text-xs tracking-[0.24em] text-[#d95d4c] uppercase">{snap.chapterLabel}</p>
-        <h2 className="mt-1 font-serif text-3xl text-[#f5f2eb]">Paused</h2>
-        <p className="mt-1 text-xs text-[#ece8df]/55">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#050609]/82 px-4 py-2">
+      <div className="tsuki-scroll-panel max-h-[calc(100dvh-16px)] w-full max-w-sm border border-[#ece8df]/16 bg-[#0c0e13] px-6 py-4 sm:px-8 sm:py-6">
+        <p className="text-[11px] tracking-[0.22em] text-[#d95d4c] uppercase">{snap.chapterLabel}</p>
+        <h2 className="mt-0.5 font-serif text-2xl text-[#f5f2eb] sm:text-3xl">Paused</h2>
+        <p className="mt-0.5 text-xs text-[#ece8df]/55">
           {snap.sceneLabel} · <span className="font-mono tabular-nums">{snap.clockText}</span>
         </p>
 
-        <div className="mt-6 flex flex-col divide-y divide-[#ece8df]/10 border-t border-b border-[#ece8df]/10">
+        <div className="mt-3.5 flex flex-col divide-y divide-[#ece8df]/10 border-t border-b border-[#ece8df]/10 sm:mt-5">
           <PauseRow label="Resume" onClick={onResume} accent />
           <PauseRow label="Save Game" onClick={onSave} />
           <PauseRow label="Load Game" onClick={onLoad} />
@@ -345,8 +352,8 @@ function PauseRow({
     <button
       type="button"
       onClick={onClick}
-      className={`flex min-h-[46px] w-full items-center justify-between text-left text-sm transition-colors hover:text-white ${
-        accent ? 'font-medium text-[#ff9384]' : 'text-[#ece8df]/80'
+      className={`flex min-h-[38px] w-full items-center justify-between text-left text-sm transition-colors hover:text-white sm:min-h-[44px] ${
+        accent ? 'font-medium text-[#ff9384]' : 'text-[#ece8df]/82'
       }`}
     >
       <span>{label}</span>
@@ -367,7 +374,7 @@ export function SaveLoadModal({
 }) {
   return (
     <ModalFrame title={mode === 'save' ? 'Save Progress' : 'Load Save'} onClose={onClose}>
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2.5">
         {slots.map((slot) => {
           const disabled = mode === 'load' && slot.empty;
           return (
@@ -376,7 +383,7 @@ export function SaveLoadModal({
               type="button"
               disabled={disabled}
               onClick={() => onSelect(slot.index)}
-              className="flex min-h-[60px] w-full items-center justify-between border border-[#ece8df]/14 bg-[#12151c] px-4 py-3 text-left transition-colors hover:border-[#d95d4c]/70 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex min-h-[52px] w-full items-center justify-between border border-[#ece8df]/14 bg-[#12151c] px-4 py-2.5 text-left transition-colors hover:border-[#d95d4c]/70 disabled:cursor-not-allowed disabled:opacity-40"
             >
               <div>
                 <p className="text-sm font-medium text-[#f5f2eb]">
@@ -406,13 +413,13 @@ export function SettingsModal({
   onClose: () => void;
   onOpenMaterialDebug?: () => void;
 }) {
-  const qualities: QualityMode[] = ['balanced', 'high', 'ultra'];
+  const qualities: QualityMode[] = ['low', 'medium', 'high'];
   const touchModes: TouchMode[] = ['auto', 'on', 'off'];
   return (
-    <ModalFrame title="Settings" onClose={onClose}>
-      <div className="flex flex-col gap-5 text-sm">
+    <ModalFrame title="Settings" onClose={onClose} wide>
+      <div className="grid grid-cols-1 gap-x-6 gap-y-3.5 text-sm sm:grid-cols-2">
         <label className="block">
-          <div className="mb-2 flex justify-between text-xs text-[#ece8df]/75">
+          <div className="mb-1.5 flex justify-between text-xs text-[#ece8df]/75">
             <span>Look Sensitivity</span>
             <span className="font-mono tabular-nums">{settings.sensitivity.toFixed(2)}</span>
           </div>
@@ -428,7 +435,7 @@ export function SettingsModal({
         </label>
 
         <label className="block">
-          <div className="mb-2 flex justify-between text-xs text-[#ece8df]/75">
+          <div className="mb-1.5 flex justify-between text-xs text-[#ece8df]/75">
             <span>Master Volume</span>
             <span className="font-mono tabular-nums">{Math.round(settings.volume * 100)}%</span>
           </div>
@@ -444,7 +451,7 @@ export function SettingsModal({
         </label>
 
         <label className="block">
-          <div className="mb-2 flex justify-between text-xs text-[#ece8df]/75">
+          <div className="mb-1.5 flex justify-between text-xs text-[#ece8df]/75">
             <span>Exposure / Brightness</span>
             <span className="font-mono tabular-nums">{settings.brightness.toFixed(2)}</span>
           </div>
@@ -460,10 +467,14 @@ export function SettingsModal({
         </label>
 
         <label className="block">
-          <div className="mb-2 flex justify-between text-xs text-[#ece8df]/75">
-            <span>Field of View (Vertical)</span>
+          <div className="mb-1.5 flex justify-between text-xs text-[#ece8df]/75">
+            <span>Field of View</span>
             <span className="font-mono tabular-nums">
-              {Math.round(settings.fov)}° · ~{Math.round((2 * Math.atan(Math.tan((settings.fov * Math.PI) / 360) * (16 / 9)) * 180) / Math.PI)}° horiz
+              {Math.round(settings.fov)}° · ~
+              {Math.round(
+                (2 * Math.atan(Math.tan((settings.fov * Math.PI) / 360) * (16 / 9)) * 180) / Math.PI,
+              )}
+              ° horiz
             </span>
           </div>
           <input
@@ -478,14 +489,14 @@ export function SettingsModal({
         </label>
 
         <div>
-          <span className="mb-2 block text-xs text-[#ece8df]/75">Graphics Quality</span>
-          <div className="grid grid-cols-3 gap-2">
+          <span className="mb-1.5 block text-xs text-[#ece8df]/75">Graphics Quality</span>
+          <div className="grid grid-cols-3 gap-1.5">
             {qualities.map((q) => (
               <button
                 key={q}
                 type="button"
                 onClick={() => onChange({ ...settings, quality: q })}
-                className={`min-h-[40px] border text-xs capitalize transition-colors ${
+                className={`min-h-[36px] border text-xs capitalize transition-colors ${
                   settings.quality === q
                     ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
                     : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
@@ -497,11 +508,31 @@ export function SettingsModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div>
+          <span className="mb-1.5 block text-xs text-[#ece8df]/75">Touch Controls</span>
+          <div className="grid grid-cols-3 gap-1.5">
+            {touchModes.map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => onChange({ ...settings, touchMode: m })}
+                className={`min-h-[36px] border text-xs capitalize transition-colors ${
+                  settings.touchMode === m
+                    ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
+                    : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
+                }`}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-1.5 sm:col-span-2">
           <button
             type="button"
             onClick={() => onChange({ ...settings, headBob: !settings.headBob })}
-            className={`min-h-[40px] border px-2 text-xs transition-colors ${
+            className={`min-h-[36px] border px-2 text-xs transition-colors ${
               settings.headBob
                 ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
                 : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
@@ -512,7 +543,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={() => onChange({ ...settings, ps1Mode: !settings.ps1Mode })}
-            className={`min-h-[40px] border px-2 text-xs transition-colors ${
+            className={`min-h-[36px] border px-2 text-xs transition-colors ${
               settings.ps1Mode
                 ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
                 : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
@@ -523,7 +554,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={() => onChange({ ...settings, scaleDebug: !settings.scaleDebug })}
-            className={`min-h-[40px] border px-2 text-xs transition-colors ${
+            className={`min-h-[36px] border px-2 text-xs transition-colors ${
               settings.scaleDebug
                 ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
                 : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
@@ -537,31 +568,11 @@ export function SettingsModal({
           <button
             type="button"
             onClick={onOpenMaterialDebug}
-            className="min-h-[40px] w-full border border-[#ece8df]/22 bg-[#141820] px-3 text-xs font-medium tracking-wide text-[#ece8df]/90 transition-colors hover:border-[#d95d4c] hover:text-white"
+            className="min-h-[36px] w-full border border-[#ece8df]/22 bg-[#141820] px-3 text-xs font-medium tracking-wide text-[#ece8df]/90 transition-colors hover:border-[#d95d4c] hover:text-white sm:col-span-2"
           >
             Inspect PBR Materials Studio (M)
           </button>
         )}
-
-        <div>
-          <span className="mb-2 block text-xs text-[#ece8df]/75">Touch Controls</span>
-          <div className="grid grid-cols-3 gap-2">
-            {touchModes.map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => onChange({ ...settings, touchMode: m })}
-                className={`min-h-[40px] border text-xs capitalize transition-colors ${
-                  settings.touchMode === m
-                    ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
-                    : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
-                }`}
-              >
-                {m}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
     </ModalFrame>
   );
@@ -570,11 +581,12 @@ export function SettingsModal({
 export function CreditsModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalFrame title="Credits" onClose={onClose}>
-      <div className="space-y-4 text-sm leading-relaxed text-[#ece8df]/75">
+      <div className="space-y-3 text-sm leading-relaxed text-[#ece8df]/75">
         <p className="font-serif text-lg text-[#f5f2eb]">Tsukikage (月影) — After the Bell</p>
         <p>Part I playable vertical slice featuring Ren Takashi, Kenji Sato, and Aoi Morita.</p>
         <p className="text-xs text-[#ece8df]/55">
-          All 3D geometry, paired PBR canvas textures, lighting rigs, and procedural audio are synthesized locally for smooth desktop and Android landscape play.
+          All 3D geometry, paired PBR canvas textures, lighting rigs, and procedural audio are
+          synthesized locally for smooth desktop and Android landscape play.
         </p>
       </div>
     </ModalFrame>
@@ -585,21 +597,27 @@ function ModalFrame({
   title,
   onClose,
   children,
+  wide = false,
 }: {
   title: string;
   onClose: () => void;
   children: React.ReactNode;
+  wide?: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050609]/82 px-5">
-      <div className="w-full max-w-md border border-[#ece8df]/16 bg-[#0c0e13] px-6 py-6 sm:px-7">
-        <div className="mb-5 flex items-center justify-between border-b border-[#ece8df]/10 pb-3">
-          <h2 className="font-serif text-2xl text-[#f5f2eb]">{title}</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050609]/84 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] py-2.5">
+      <div
+        className={`tsuki-scroll-panel max-h-[calc(100dvh-20px)] w-full border border-[#ece8df]/16 bg-[#0c0e13] px-5 py-4 sm:px-7 sm:py-5 ${
+          wide ? 'max-w-xl' : 'max-w-md'
+        }`}
+      >
+        <div className="mb-3.5 flex items-center justify-between border-b border-[#ece8df]/10 pb-2.5">
+          <h2 className="font-serif text-xl text-[#f5f2eb] sm:text-2xl">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-10 w-10 items-center justify-center text-[#ece8df]/65 hover:text-white"
+            className="flex h-9 w-9 items-center justify-center text-[#ece8df]/65 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>
@@ -612,7 +630,7 @@ function ModalFrame({
 
 export function RotateDeviceGuard() {
   return (
-    <div className="tsuki-rotate-guard fixed inset-0 z-[80] flex-col items-center justify-center bg-[#06070a] px-8 text-center">
+    <div className="tsuki-rotate-guard fixed inset-0 z-[80] flex-col items-center justify-center bg-[#06070a] px-8 text-center select-none">
       <RotateCcw className="h-8 w-8 text-[#d95d4c]" />
       <p className="mt-4 font-serif text-2xl text-[#f5f2eb]">Rotate to Landscape</p>
       <p className="mt-2 max-w-xs text-sm text-[#ece8df]/65">

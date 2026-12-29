@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import {
+  addContactShadow,
+  addEdgeGrimeStrip,
   buildBackpack,
   buildCharacter,
   buildSchoolChair,
@@ -7,6 +9,7 @@ import {
   buildTorch,
 } from '../props';
 import type { GpuPbrLibrary } from '../pbrTextures';
+import { addInstancedGroup } from '../meshBatch';
 import type { TsukikageTextures } from '../textures';
 import type { TimeMood } from '../types';
 import type { BuiltWorld } from '../worlds';
@@ -51,7 +54,7 @@ export function buildClassroomRebuild(
   const root = new THREE.Group();
   root.name = 'old_wing_classroom_2b';
   const colliders: Aabb2D[] = [];
-  const flickerLights: THREE.PointLight[] = [];
+  const flickerLights: THREE.Light[] = [];
   const refs: BuiltWorld['refs'] = {};
 
   const W = 9.2;
@@ -67,20 +70,37 @@ export function buildClassroomRebuild(
   const metalMat = pbrLib
     ? pbrLib.get('dark_anodized_metal').createMaterial(1, 1)
     : new THREE.MeshStandardMaterial({ color: 0x3b414a, roughness: 0.34, metalness: 0.82 });
-  const curtainMat = pbrLib
-    ? pbrLib.get('weathered_fabric').createMaterial(1, 1)
-    : new THREE.MeshStandardMaterial({ map: tex.windowCurtain, roughness: 0.92 });
-  curtainMat.color.setHex(0xb8b6aa);
+  const curtainMat = new THREE.MeshStandardMaterial({
+    color: 0xb0aea2,
+    map: tex.linenFabric.map,
+    bumpMap: tex.linenFabric.bumpMap,
+    bumpScale: 0.014,
+    roughnessMap: tex.linenFabric.roughnessMap,
+    roughness: 0.92,
+  });
 
-  const ceilMat = new THREE.MeshStandardMaterial({ map: tex.ceilingTile, roughness: 0.92 });
-  const wainscotMat = new THREE.MeshStandardMaterial({ color: 0x5c422c, roughness: 0.62 });
+  const ceilMat = new THREE.MeshStandardMaterial({
+    color: 0x9b968c,
+    map: tex.ceilingTile,
+    bumpMap: tex.ceilingTile,
+    bumpScale: 0.008,
+    roughness: 0.92,
+  });
+  const wainscotMat = new THREE.MeshStandardMaterial({
+    color: 0x76593d,
+    map: tex.darkWood.map,
+    bumpMap: tex.darkWood.bumpMap,
+    bumpScale: 0.014,
+    roughnessMap: tex.darkWood.roughnessMap,
+    roughness: 0.62,
+  });
 
   const floor = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(W, D), 4.6, 4.8), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   root.add(floor);
 
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), ceilMat);
+  const ceil = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(W, D), 4.2, 4.4), ceilMat);
   ceil.rotation.x = Math.PI / 2;
   ceil.position.y = H;
   root.add(ceil);
@@ -116,6 +136,10 @@ export function buildClassroomRebuild(
   addDado(0, -D / 2 + 0.015, W, 0.03);
   addDado(0, D / 2 - 0.015, W, 0.03);
   addDado(W / 2 - 0.015, 0, 0.03, D);
+  addEdgeGrimeStrip(root, tex, W, 0.28, 0, 0, -D / 2 + 0.032, 0, 0.4);
+  addEdgeGrimeStrip(root, tex, W, 0.28, 0, 0, D / 2 - 0.032, Math.PI, 0.4);
+  addEdgeGrimeStrip(root, tex, D, 0.28, W / 2 - 0.032, 0, 0, -Math.PI / 2, 0.4);
+  addEdgeGrimeStrip(root, tex, D, 0.28, -W / 2 + 0.016, 0, 0, Math.PI / 2, 0.4);
 
   // Front corkboard accent wall + green chalkboard + chalk tray + chalk sticks
   const corkWall = new THREE.Mesh(
@@ -144,7 +168,7 @@ export function buildClassroomRebuild(
   clockRim.rotation.x = Math.PI / 2;
   clockRim.position.set(0, 2.72, -D / 2 + 0.06);
   root.add(clockRim);
-  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.19, 18), new THREE.MeshBasicMaterial({ color: 0xf0ece0 }));
+  const clockFace = new THREE.Mesh(new THREE.CircleGeometry(0.19, 18), new THREE.MeshBasicMaterial({ color: 0xc4c0b4 }));
   clockFace.position.set(0, 2.72, -D / 2 + 0.09);
   root.add(clockFace);
   const handMat = new THREE.MeshBasicMaterial({ color: 0x16181c });
@@ -163,22 +187,24 @@ export function buildClassroomRebuild(
   podium.castShadow = true;
   podium.receiveShadow = true;
   root.add(podium);
+  const podiumShadow = addContactShadow(root, tex, 1.75, 0.96, 0.012, 0.46);
+  podiumShadow.position.set(0, 0.012, -3.4);
   addBoxCollider(colliders, 0, -3.4, 1.5, 0.8);
 
-  // Student desks & chairs (3 × 4 grid)
+  // Student desks & chairs (3 × 4 grid, instanced -> 4 draw calls instead of 144)
+  const deskTransforms: { x: number; y: number; z: number }[] = [];
+  const chairTransforms: { x: number; y: number; z: number }[] = [];
   for (let r = 0; r < 3; r++) {
     for (let c = 0; c < 4; c++) {
       const dx = -2.4 + c * 1.6;
       const dz = -1.2 + r * 1.95;
-      const desk = buildSchoolDesk();
-      desk.position.set(dx, 0, dz);
-      root.add(desk);
-      const chair = buildSchoolChair();
-      chair.position.set(dx, 0, dz + 0.52);
-      root.add(chair);
+      deskTransforms.push({ x: dx, y: 0, z: dz });
+      chairTransforms.push({ x: dx, y: 0, z: dz + 0.52 });
       addBoxCollider(colliders, dx, dz + 0.15, 0.72, 0.92);
     }
   }
+  addInstancedGroup(root, buildSchoolDesk(tex), deskTransforms);
+  addInstancedGroup(root, buildSchoolChair(tex), chairTransforms);
 
   // Framed sliding aluminum windows along West wall (-X) with pleated curtains
   const winFrameTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 7.4), metalMat);
@@ -190,6 +216,7 @@ export function buildClassroomRebuild(
   const nightGlass = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 1.72), new THREE.MeshBasicMaterial({ color: 0x0b1322 }));
   nightGlass.rotation.y = Math.PI / 2;
   nightGlass.position.set(-W / 2 + 0.04, 1.79, 0);
+  nightGlass.userData.noMerge = true;
   root.add(nightGlass);
   [-2.4, 0, 2.4].forEach((mz) => {
     const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.76, 0.06), metalMat);
@@ -204,11 +231,21 @@ export function buildClassroomRebuild(
   });
 
   // Back corner metal lockers with recessed door gaps
-  const lockerMat = new THREE.MeshStandardMaterial({ color: 0xbec5c2, roughness: 0.48, metalness: 0.35 });
+  const lockerMat = new THREE.MeshStandardMaterial({
+    color: 0x8c9290,
+    map: tex.paintedMetal.map,
+    bumpMap: tex.paintedMetal.bumpMap,
+    bumpScale: 0.012,
+    roughnessMap: tex.paintedMetal.roughnessMap,
+    roughness: 0.5,
+    metalness: 0.38,
+  });
   const lockers = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.85, 0.48), lockerMat);
   lockers.position.set(-3.45, 0.925, -4.45);
   lockers.castShadow = true;
   root.add(lockers);
+  const lockerShadow = addContactShadow(root, tex, 2.15, 0.72, 0.012, 0.46);
+  lockerShadow.position.set(-3.45, 0.012, -4.45);
   [-4.0, -3.45, -2.9].forEach((lx) => {
     const seam = new THREE.Mesh(new THREE.BoxGeometry(0.02, 1.78, 0.02), metalMat);
     seam.position.set(lx, 0.925, -4.2);
@@ -236,23 +273,29 @@ export function buildClassroomRebuild(
   root.add(fluoHousing);
   const fluo = new THREE.Mesh(
     new THREE.BoxGeometry(3.4, 0.04, 0.16),
-    new THREE.MeshStandardMaterial({ color: 0xf4fcff, emissive: 0xd8f0ff, emissiveIntensity: 1.9 }),
+    new THREE.MeshStandardMaterial({ color: 0xd0d8dc, emissive: 0xbcd8ea, emissiveIntensity: 0.95 }),
   );
   fluo.position.set(0, H - 0.21, -2.5);
   root.add(fluo);
 
-  const fLight = new THREE.PointLight(0xdceeff, 22, 16, 1.3);
-  fLight.position.set(0, 2.65, -2.2);
+  // Single-pass 1024 SpotLight (replaces 6-pass PointLight shadow cubemap)
+  const fLight = new THREE.SpotLight(0xd4e6f5, 9.5, 16, Math.PI * 0.44, 0.72, 1.15);
+  fLight.position.set(0, 2.82, -2.0);
+  fLight.target.position.set(0, 0, -0.6);
   fLight.castShadow = true;
   fLight.shadow.mapSize.set(1024, 1024);
+  fLight.shadow.camera.near = 0.4;
+  fLight.shadow.camera.far = 14;
   fLight.shadow.bias = -0.0008;
   fLight.shadow.normalBias = 0.025;
-  fLight.shadow.radius = 2.8;
+  fLight.shadow.radius = 2.6;
   root.add(fLight);
+  root.add(fLight.target);
   flickerLights.push(fLight);
 
   // Ghost Research Club friends
   const kenji = buildCharacter('kenji');
+  addContactShadow(kenji, tex, 0.85, 0.85, 0.012, 0.48);
   kenji.position.set(-0.95, 0, -2.9);
   kenji.rotation.y = 0.25;
   root.add(kenji);
@@ -260,28 +303,29 @@ export function buildClassroomRebuild(
   addBoxCollider(colliders, -0.95, -2.9, 0.5, 0.5);
 
   const aoi = buildCharacter('aoi');
+  addContactShadow(aoi, tex, 0.85, 0.85, 0.012, 0.48);
   aoi.position.set(1.05, 0, -2.95);
   aoi.rotation.y = -0.3;
   root.add(aoi);
   refs.clubAoi = aoi;
   addBoxCollider(colliders, 1.05, -2.95, 0.5, 0.5);
 
-  const hemi = new THREE.HemisphereLight(0x4c6890, 0x26221e, 0.42);
+  const hemi = new THREE.HemisphereLight(0x4c6890, 0x26221e, 0.14);
   root.add(hemi);
 
   const updateMood = (mood: TimeMood) => {
     if (mood === 'day') {
-      (nightGlass.material as THREE.MeshBasicMaterial).color.setHex(0xd4e6f8);
-      hemi.color.setHex(0xdce8f8);
-      hemi.intensity = 0.96;
+      (nightGlass.material as THREE.MeshBasicMaterial).color.setHex(0x9eb2c4);
+      hemi.color.setHex(0xa8bbd0);
+      hemi.intensity = 0.28;
     } else if (mood === 'dusk') {
-      (nightGlass.material as THREE.MeshBasicMaterial).color.setHex(0x6e546d);
-      hemi.color.setHex(0x7c6e8f);
-      hemi.intensity = 0.52;
+      (nightGlass.material as THREE.MeshBasicMaterial).color.setHex(0x523f52);
+      hemi.color.setHex(0x645875);
+      hemi.intensity = 0.18;
     } else {
-      (nightGlass.material as THREE.MeshBasicMaterial).color.setHex(0x0b1322);
-      hemi.color.setHex(0x3a527a);
-      hemi.intensity = 0.34;
+      (nightGlass.material as THREE.MeshBasicMaterial).color.setHex(0x09101d);
+      hemi.color.setHex(0x32486c);
+      hemi.intensity = 0.14;
     }
   };
 
@@ -315,21 +359,27 @@ export function buildKonbiniRebuild(
 
   const tileMat = pbrLib
     ? pbrLib.get('kitchen_tile').createMaterial(1, 1)
-    : new THREE.MeshStandardMaterial({ color: 0xe6e8e4, roughness: 0.25 });
+    : new THREE.MeshStandardMaterial({ map: tex.kitchenTile, roughness: 0.32 });
   const wallMat = pbrLib
     ? pbrLib.get('interior_wallpaper').createMaterial(1, 1)
-    : new THREE.MeshStandardMaterial({ color: 0xdcded8, roughness: 0.72 });
+    : new THREE.MeshStandardMaterial({ map: tex.wallpaper.map, bumpMap: tex.wallpaper.bumpMap, bumpScale: 0.012, roughness: 0.85 });
   const metalMat = pbrLib
     ? pbrLib.get('dark_anodized_metal').createMaterial(1, 1)
     : new THREE.MeshStandardMaterial({ color: 0x3b414a, roughness: 0.34, metalness: 0.82 });
-  const ceilMat = new THREE.MeshStandardMaterial({ map: tex.ceilingTile, roughness: 0.85 });
+  const ceilMat = new THREE.MeshStandardMaterial({
+    color: 0xa2a4a0,
+    map: tex.ceilingTile,
+    bumpMap: tex.ceilingTile,
+    bumpScale: 0.008,
+    roughness: 0.88,
+  });
 
   const floor = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(W, D), 3.6, 3.0), tileMat);
   floor.rotation.x = -Math.PI / 2;
   floor.receiveShadow = true;
   root.add(floor);
 
-  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(W, D), ceilMat);
+  const ceil = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(W, D), 4.0, 3.4), ceilMat);
   ceil.rotation.x = Math.PI / 2;
   ceil.position.y = H;
   root.add(ceil);
@@ -353,6 +403,10 @@ export function buildKonbiniRebuild(
   east.rotation.y = -Math.PI / 2;
   east.receiveShadow = true;
   root.add(east);
+  addEdgeGrimeStrip(root, tex, W, 0.28, 0, 0, -D / 2 + 0.015, 0, 0.34);
+  addEdgeGrimeStrip(root, tex, W, 0.28, 0, 0, D / 2 - 0.015, Math.PI, 0.34);
+  addEdgeGrimeStrip(root, tex, D, 0.28, -W / 2 + 0.015, 0, 0, Math.PI / 2, 0.34);
+  addEdgeGrimeStrip(root, tex, D, 0.28, W / 2 - 0.015, 0, 0, -Math.PI / 2, 0.34);
 
   // Storefront glass door + aluminum mullions on South wall (+Z)
   const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.38, 2.34, 0.1), metalMat);
@@ -369,15 +423,25 @@ export function buildKonbiniRebuild(
   // Checkout counter + register + green/orange Aoba stripe accent
   const counter = new THREE.Mesh(
     new THREE.BoxGeometry(0.9, 0.94, 3.6),
-    new THREE.MeshStandardMaterial({ color: 0xf4f4f0, roughness: 0.35 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x9fa19c,
+      map: tex.paintedMetal.map,
+      bumpMap: tex.paintedMetal.bumpMap,
+      bumpScale: 0.01,
+      roughnessMap: tex.paintedMetal.roughnessMap,
+      roughness: 0.46,
+      metalness: 0.14,
+    }),
   );
   counter.position.set(-2.9, 0.47, 0.4);
   counter.castShadow = true;
   counter.receiveShadow = true;
   root.add(counter);
+  const counterShadow = addContactShadow(root, tex, 1.35, 3.95, 0.012, 0.44);
+  counterShadow.position.set(-2.9, 0.012, 0.4);
   const stripe = new THREE.Mesh(
     new THREE.BoxGeometry(0.92, 0.08, 3.62),
-    new THREE.MeshStandardMaterial({ color: 0x2f855a, roughness: 0.45 }),
+    new THREE.MeshStandardMaterial({ color: 0x2a764f, roughness: 0.48 }),
   );
   stripe.position.set(-2.9, 0.88, 0.4);
   root.add(stripe);
@@ -391,15 +455,19 @@ export function buildKonbiniRebuild(
   const cooler = new THREE.Mesh(
     new THREE.BoxGeometry(5.6, 2.15, 0.75),
     new THREE.MeshStandardMaterial({
-      color: 0xe6f4ff,
-      emissive: 0xaad8ff,
-      emissiveIntensity: 0.42,
-      roughness: 0.2,
+      color: 0xa2b6c2,
+      map: tex.paintedMetal.map,
+      roughnessMap: tex.paintedMetal.roughnessMap,
+      emissive: 0x7aa4c0,
+      emissiveIntensity: 0.2,
+      roughness: 0.28,
     }),
   );
   cooler.position.set(0.6, 1.075, -3.15);
   cooler.castShadow = true;
   root.add(cooler);
+  const coolerShadow = addContactShadow(root, tex, 5.9, 1.1, 0.012, 0.44);
+  coolerShadow.position.set(0.6, 0.012, -3.15);
   for (let mx = -1.6; mx <= 2.8; mx += 1.1) {
     const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.16, 0.08), metalMat);
     mullion.position.set(mx, 1.08, -2.76);
@@ -412,27 +480,42 @@ export function buildKonbiniRebuild(
   shelfFrame.position.set(1.2, 0.725, -0.3);
   shelfFrame.castShadow = true;
   root.add(shelfFrame);
+  const deckMat = new THREE.MeshStandardMaterial({
+    color: 0xaeb2b4,
+    map: tex.paintedMetal.map,
+    roughnessMap: tex.paintedMetal.roughnessMap,
+    roughness: 0.52,
+  });
   [0.24, 0.68, 1.12, 1.45].forEach((sy) => {
     const deck = new THREE.Mesh(
       new THREE.BoxGeometry(3.8, 0.045, 0.85),
-      new THREE.MeshStandardMaterial({ color: 0xd6d8d9, roughness: 0.48 }),
+      deckMat,
     );
     deck.position.set(1.2, sy, -0.3);
     deck.castShadow = true;
     deck.receiveShadow = true;
     root.add(deck);
   });
+  const shelfShadow = addContactShadow(root, tex, 4.1, 1.25, 0.012, 0.46);
+  shelfShadow.position.set(1.2, 0.012, -0.3);
   addBoxCollider(colliders, 1.2, -0.3, 3.9, 0.95);
 
   // Freezer chest along East wall with metal rim
   const freezer = new THREE.Mesh(
     new THREE.BoxGeometry(0.95, 0.92, 2.8),
-    new THREE.MeshStandardMaterial({ color: 0xdae4ea, roughness: 0.3 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x929ca2,
+      map: tex.paintedMetal.map,
+      roughnessMap: tex.paintedMetal.roughnessMap,
+      roughness: 0.38,
+    }),
   );
   freezer.position.set(3.85, 0.46, 0.4);
   freezer.castShadow = true;
   freezer.receiveShadow = true;
   root.add(freezer);
+  const freezerShadow = addContactShadow(root, tex, 1.3, 3.15, 0.012, 0.46);
+  freezerShadow.position.set(3.85, 0.012, 0.4);
   const fRim = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.04, 2.84), metalMat);
   fRim.position.set(3.85, 0.93, 0.4);
   root.add(fRim);
@@ -440,7 +523,16 @@ export function buildKonbiniRebuild(
 
   // Pickups (exact interactable coords preserved!)
   const milk = new THREE.Group();
-  milk.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.14), new THREE.MeshStandardMaterial({ color: 0xf4f8fc, roughness: 0.35 })));
+  milk.add(
+    new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 0.28, 0.14),
+      new THREE.MeshStandardMaterial({
+        color: 0xc8d0d6,
+        roughnessMap: tex.paintedMetal.roughnessMap,
+        roughness: 0.38,
+      }),
+    ),
+  );
   const cap = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.06, 0.145), new THREE.MeshStandardMaterial({ color: 0x2c6db8, roughness: 0.4 }));
   cap.position.y = 0.12;
   milk.add(cap);
@@ -449,26 +541,55 @@ export function buildKonbiniRebuild(
   refs.milkProp = milk;
 
   const bread = new THREE.Group();
-  bread.add(new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.22), new THREE.MeshStandardMaterial({ color: 0xdca860, roughness: 0.78 })));
+  bread.add(
+    new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.16, 0.22),
+      new THREE.MeshStandardMaterial({
+        color: 0xb68646,
+        map: tex.linenFabric.map,
+        bumpMap: tex.linenFabric.bumpMap,
+        bumpScale: 0.012,
+        roughness: 0.82,
+      }),
+    ),
+  );
   bread.position.set(0.35, 1.54, -0.3);
   root.add(bread);
   refs.breadProp = bread;
 
   const rice = new THREE.Group();
-  rice.add(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.34, 0.18), new THREE.MeshStandardMaterial({ color: 0xe6dec8, roughness: 0.8 })));
+  rice.add(
+    new THREE.Mesh(
+      new THREE.BoxGeometry(0.26, 0.34, 0.18),
+      new THREE.MeshStandardMaterial({
+        color: 0xbcb4a0,
+        map: tex.linenFabric.map,
+        roughness: 0.82,
+      }),
+    ),
+  );
   rice.position.set(1.9, 1.62, -0.3);
   root.add(rice);
   refs.riceProp = rice;
 
   const frozen = new THREE.Group();
-  frozen.add(new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.07, 0.2), new THREE.MeshStandardMaterial({ color: 0x4b749c, roughness: 0.32 })));
+  frozen.add(
+    new THREE.Mesh(
+      new THREE.BoxGeometry(0.28, 0.07, 0.2),
+      new THREE.MeshStandardMaterial({
+        color: 0x466d94,
+        roughnessMap: tex.paintedMetal.roughnessMap,
+        roughness: 0.36,
+      }),
+    ),
+  );
   frozen.position.set(3.85, 0.97, 0.4);
   root.add(frozen);
   refs.frozenProp = frozen;
 
-  const hemi = new THREE.HemisphereLight(0xf6fbff, 0xcfd4d8, 1.02);
+  const hemi = new THREE.HemisphereLight(0xc8d8e4, 0x62686c, 0.28);
   root.add(hemi);
-  const kKey = new THREE.DirectionalLight(0xf6fbff, 0.72);
+  const kKey = new THREE.DirectionalLight(0xd8e6f0, 0.55);
   kKey.position.set(0.6, 3.8, 1.2);
   kKey.castShadow = true;
   kKey.shadow.mapSize.set(1024, 1024);
@@ -481,10 +602,10 @@ export function buildKonbiniRebuild(
   kKey.shadow.radius = 2.4;
   root.add(kKey);
   [-2.0, 1.8].forEach((lx) => {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.05, 0.32), new THREE.MeshBasicMaterial({ color: 0xfaffff }));
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.05, 0.32), new THREE.MeshBasicMaterial({ color: 0xbec8cc }));
     strip.position.set(lx, 2.94, -0.3);
     root.add(strip);
-    const pt = new THREE.PointLight(0xf0faff, 16, 12, 1.2);
+    const pt = new THREE.PointLight(0xdcebf4, 4.5, 12, 1.2);
     pt.position.set(lx, 2.7, -0.3);
     root.add(pt);
   });
@@ -534,6 +655,7 @@ export function buildOldWingRebuild(
   main.castShadow = true;
   main.receiveShadow = true;
   root.add(main);
+  addEdgeGrimeStrip(root, tex, 22, 0.56, 0, 0, -7.48, 0, 0.52);
 
   // Horizontal weathered concrete floor drip ledges
   [3.4, 6.6, 10.5].forEach((ly) => {
@@ -553,6 +675,8 @@ export function buildOldWingRebuild(
     col.position.set(px, 1.675, -5.2);
     col.castShadow = true;
     root.add(col);
+    const colShadow = addContactShadow(root, tex, 0.85, 0.85, 0.015, 0.48);
+    colShadow.position.set(px, 0.015, -5.2);
   });
   const porthole = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.08, 8, 20), metalMat);
   porthole.position.set(-1.55, 1.72, -7.45);
@@ -561,21 +685,21 @@ export function buildOldWingRebuild(
   darkOpening.position.set(0, 1.225, -7.47);
   root.add(darkOpening);
 
-  // Framed gaping windows across 3 stories
+  // Framed gaping windows across 3 stories (instanced -> 2 draw calls)
   const holeMat = new THREE.MeshBasicMaterial({ color: 0x07090d });
+  const winProto = new THREE.Group();
+  winProto.add(new THREE.Mesh(new THREE.BoxGeometry(1.86, 1.66, 0.16), metalMat));
+  const paneProto = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 1.44), holeMat);
+  paneProto.position.z = 0.09;
+  winProto.add(paneProto);
+  const owWinTransforms: { x: number; y: number; z: number }[] = [];
   for (let row = 0; row < 3; row++) {
     for (let col = -4; col <= 4; col++) {
       if (row === 0 && Math.abs(col) <= 1) continue;
-      const wx = col * 2.25;
-      const wy = 1.85 + row * 3.15;
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.86, 1.66, 0.16), metalMat);
-      frame.position.set(wx, wy, -7.46);
-      root.add(frame);
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.66, 1.44), holeMat);
-      pane.position.set(wx, wy, -7.37);
-      root.add(pane);
+      owWinTransforms.push({ x: col * 2.25, y: 1.85 + row * 3.15, z: -7.46 });
     }
   }
+  addInstancedGroup(root, winProto, owWinTransforms);
   addBoxCollider(colliders, 0, -9.8, 22, 6.2);
 
   // Layered overgrown trees flanking entrance
@@ -604,32 +728,33 @@ export function buildOldWingRebuild(
       m.castShadow = true;
       g.add(m);
     });
+    addContactShadow(g, tex, 2.5, 2.5, 0.015, 0.46);
     g.position.set(t.x, 0, t.z);
     root.add(g);
   });
 
-  // Dim dusk entrance bulb (casts shadows!)
-  const lamp = new THREE.PointLight(0xffb978, 18, 14, 1.45);
+  // Dim dusk entrance bulb (no shadow so rim directional light is the sole shadow caster)
+  const lamp = new THREE.PointLight(0xffb470, 6.5, 14, 1.45);
   lamp.position.set(0, 2.9, -5.8);
-  lamp.castShadow = true;
-  lamp.shadow.mapSize.set(512, 512);
-  lamp.shadow.bias = -0.001;
+  lamp.castShadow = false;
   root.add(lamp);
 
   const kenji = buildCharacter('kenji');
+  addContactShadow(kenji, tex, 0.85, 0.85, 0.015, 0.5);
   kenji.position.set(-1.35, 0, -2.5);
   kenji.rotation.y = 0.28;
   root.add(kenji);
   const aoi = buildCharacter('aoi');
+  addContactShadow(aoi, tex, 0.85, 0.85, 0.015, 0.5);
   aoi.position.set(1.25, 0, -2.6);
   aoi.rotation.y = -0.35;
   root.add(aoi);
   addBoxCollider(colliders, -1.35, -2.5, 0.5, 0.5);
   addBoxCollider(colliders, 1.25, -2.6, 0.5, 0.5);
 
-  const hemi = new THREE.HemisphereLight(0x52648c, 0x22201c, 0.45);
+  const hemi = new THREE.HemisphereLight(0x46587b, 0x1c1a17, 0.18);
   root.add(hemi);
-  const rim = new THREE.DirectionalLight(0xff9862, 0.75);
+  const rim = new THREE.DirectionalLight(0xff945e, 0.52);
   rim.position.set(-10, 12, 6);
   rim.castShadow = true;
   rim.shadow.mapSize.set(1024, 1024);
@@ -656,7 +781,7 @@ export function buildOldWingRebuild(
 // 6. SCHOOL BASEMENT STORAGE (Day 02 Climax — damp cracked concrete PBR!)
 // -----------------------------------------------------------------------------
 export function buildBasementRebuild(
-  _tex: TsukikageTextures,
+  tex: TsukikageTextures,
   pbrLib?: GpuPbrLibrary | null,
 ): BuiltWorld {
   const root = new THREE.Group();
@@ -671,7 +796,13 @@ export function buildBasementRebuild(
 
   const concMat = pbrLib
     ? pbrLib.get('damp_basement_concrete').createMaterial(1, 1)
-    : new THREE.MeshStandardMaterial({ color: 0x3b3d3c, roughness: 0.88 });
+    : new THREE.MeshStandardMaterial({
+        map: tex.basementConcrete.map,
+        bumpMap: tex.basementConcrete.bumpMap,
+        bumpScale: 0.035,
+        roughnessMap: tex.basementConcrete.roughnessMap,
+        roughness: 0.88,
+      });
   const rustPipeMat = pbrLib
     ? pbrLib.get('rusted_corrugated').createMaterial(1, 1)
     : new THREE.MeshStandardMaterial({ color: 0x4c4036, roughness: 0.62, metalness: 0.65 });
@@ -708,21 +839,30 @@ export function buildBasementRebuild(
   east.rotation.y = -Math.PI / 2;
   east.receiveShadow = true;
   root.add(east);
+  addEdgeGrimeStrip(root, tex, W, 0.48, 0, 0, -D / 2 + 0.015, 0, 0.54);
+  addEdgeGrimeStrip(root, tex, W, 0.48, 0, 0, D / 2 - 0.015, Math.PI, 0.54);
+  addEdgeGrimeStrip(root, tex, D, 0.48, -W / 2 + 0.015, 0, 0, Math.PI / 2, 0.54);
+  addEdgeGrimeStrip(root, tex, D, 0.48, W / 2 - 0.015, 0, 0, -Math.PI / 2, 0.54);
 
-  // Heavy concrete support pillars with steel base collars
+  // Heavy concrete support pillars with steel base collars (instanced!)
+  const pillarProto = new THREE.Group();
+  const pilMesh = new THREE.Mesh(withUv1(new THREE.BoxGeometry(0.58, H, 0.58), 0.5, 1.4), concMat);
+  pilMesh.position.y = H / 2;
+  pilMesh.castShadow = true;
+  pilMesh.receiveShadow = true;
+  pillarProto.add(pilMesh);
+  const collarMesh = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.14, 0.64), metalMat);
+  collarMesh.position.y = 0.07;
+  pillarProto.add(collarMesh);
+  addContactShadow(pillarProto, tex, 1.05, 1.05, 0.014, 0.5);
+  const pilTransforms: { x: number; y: number; z: number }[] = [];
   [-2.6, 2.6].forEach((px) => {
     [-4.8, 0.2, 5.2].forEach((pz) => {
-      const pil = new THREE.Mesh(withUv1(new THREE.BoxGeometry(0.58, H, 0.58), 0.5, 1.4), concMat);
-      pil.position.set(px, H / 2, pz);
-      pil.castShadow = true;
-      pil.receiveShadow = true;
-      root.add(pil);
-      const collar = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.14, 0.64), metalMat);
-      collar.position.set(px, 0.07, pz);
-      root.add(collar);
+      pilTransforms.push({ x: px, y: 0, z: pz });
       addBoxCollider(colliders, px, pz, 0.65, 0.65);
     });
   });
+  addInstancedGroup(root, pillarProto, pilTransforms);
 
   // Overhead rusted water pipes with joint flange collars
   [-1.8, 1.8].forEach((px) => {
@@ -739,65 +879,84 @@ export function buildBasementRebuild(
     }
   });
 
-  // Open multi-tier steel storage shelving racks (real posts + shelves + crates!)
-  const boxMat = new THREE.MeshStandardMaterial({ color: 0x725b3e, roughness: 0.92 });
-  [
+  // Open multi-tier steel storage shelving racks (instanced!)
+  const boxMat = new THREE.MeshStandardMaterial({
+    color: 0x9c8260,
+    map: tex.darkWood.map,
+    bumpMap: tex.darkWood.bumpMap,
+    bumpScale: 0.016,
+    roughnessMap: tex.darkWood.roughnessMap,
+    roughness: 0.92,
+  });
+  const rackProto = new THREE.Group();
+  [-0.34, 0.34].forEach((ox) => {
+    [-1.05, 1.05].forEach((oz) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.045, 2.05, 0.045), metalMat);
+      post.position.set(ox, 1.025, oz);
+      post.castShadow = true;
+      rackProto.add(post);
+    });
+  });
+  [0.18, 0.78, 1.38, 1.96].forEach((sy) => {
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.04, 2.18), metalMat);
+    plank.position.set(0, sy, 0);
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    rackProto.add(plank);
+  });
+  const topCrate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.56), boxMat);
+  topCrate.position.set(0, 1.0, -0.35);
+  topCrate.castShadow = true;
+  rackProto.add(topCrate);
+  addContactShadow(rackProto, tex, 1.1, 2.45, 0.014, 0.48);
+  const rackPos: [number, number][] = [
     [-3.7, -2.2],
     [-3.7, 2.4],
     [3.7, -1.5],
-  ].forEach(([sx, sz]) => {
-    const rack = new THREE.Group();
-    [-0.34, 0.34].forEach((ox) => {
-      [-1.05, 1.05].forEach((oz) => {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.045, 2.05, 0.045), metalMat);
-        post.position.set(ox, 1.025, oz);
-        post.castShadow = true;
-        rack.add(post);
-      });
-    });
-    [0.18, 0.78, 1.38, 1.96].forEach((sy) => {
-      const plank = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.04, 2.18), metalMat);
-      plank.position.set(0, sy, 0);
-      plank.castShadow = true;
-      plank.receiveShadow = true;
-      rack.add(plank);
-    });
-    const topCrate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.38, 0.56), boxMat);
-    topCrate.position.set(0, 1.0, -0.35);
-    topCrate.castShadow = true;
-    rack.add(topCrate);
-    rack.position.set(sx, 0, sz);
-    root.add(rack);
+  ];
+  addInstancedGroup(root, rackProto, rackPos.map(([sx, sz]) => ({ x: sx, y: 0, z: sz })));
+  rackPos.forEach(([sx, sz]) => {
     addBoxCollider(colliders, sx, sz, 0.85, 2.25);
-
+    const fx = sx > 0 ? sx - 0.62 : sx + 0.62;
     const floorCrate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.42, 0.52), boxMat);
-    floorCrate.position.set(sx > 0 ? sx - 0.62 : sx + 0.62, 0.21, sz);
+    floorCrate.position.set(fx, 0.21, sz);
     floorCrate.castShadow = true;
     root.add(floorCrate);
+    const fcShadow = addContactShadow(root, tex, 0.78, 0.78, 0.014, 0.46);
+    fcShadow.position.set(fx, 0.014, sz);
   });
 
   // Far storage workbench holding spare pack & heavy-duty torches
   const workbench = new THREE.Mesh(
     new THREE.BoxGeometry(2.2, 0.84, 0.9),
-    new THREE.MeshStandardMaterial({ color: 0x4a3d32, roughness: 0.78 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x6c5642,
+      map: tex.darkWood.map,
+      bumpMap: tex.darkWood.bumpMap,
+      bumpScale: 0.018,
+      roughnessMap: tex.darkWood.roughnessMap,
+      roughness: 0.78,
+    }),
   );
   workbench.position.set(0, 0.42, -6.95);
   workbench.castShadow = true;
   workbench.receiveShadow = true;
   root.add(workbench);
+  const wbShadow = addContactShadow(root, tex, 2.65, 1.35, 0.014, 0.5);
+  wbShadow.position.set(0, 0.014, -6.95);
   addBoxCollider(colliders, 0, -6.95, 2.3, 1.0);
 
-  const pack = buildBackpack(0x3a3228);
+  const pack = buildBackpack(0x3a3228, tex);
   pack.position.set(-0.48, 0.84, -6.95);
   root.add(pack);
   refs.basementPack = pack;
 
   const torches = new THREE.Group();
-  const t1 = buildTorch();
+  const t1 = buildTorch(tex);
   t1.position.set(0.32, 0.84, -6.9);
   t1.rotation.y = 0.4;
   torches.add(t1);
-  const t2 = buildTorch();
+  const t2 = buildTorch(tex);
   t2.position.set(0.56, 0.84, -6.96);
   t2.rotation.y = -0.3;
   torches.add(t2);
@@ -810,12 +969,20 @@ export function buildBasementRebuild(
   root.add(exitFrame);
   const exitDoor = new THREE.Mesh(
     new THREE.BoxGeometry(1.14, 2.12, 0.08),
-    new THREE.MeshStandardMaterial({ color: 0x3b423c, roughness: 0.48, metalness: 0.65 }),
+    new THREE.MeshStandardMaterial({
+      color: 0x454d46,
+      map: tex.paintedMetal.map,
+      bumpMap: tex.paintedMetal.bumpMap,
+      bumpScale: 0.014,
+      roughnessMap: tex.paintedMetal.roughnessMap,
+      roughness: 0.52,
+      metalness: 0.65,
+    }),
   );
   exitDoor.position.set(0, 1.06, 8.12);
   root.add(exitDoor);
 
-  // Two dim caged bulbs (far one flickers intensely, casting dynamic shadows!)
+  // Two dim caged bulbs (non-shadow PointLights so the player's flashlight is the sole 1024 shadow caster)
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd292 });
   const addCagedBulb = (bz: number, colorHex: number, intensity: number) => {
     const cage = new THREE.Mesh(
@@ -829,28 +996,25 @@ export function buildBasementRebuild(
     root.add(bulb);
     const lt = new THREE.PointLight(colorHex, intensity, 13, 1.65);
     lt.position.set(0, 2.65, bz);
-    lt.castShadow = true;
-    lt.shadow.mapSize.set(512, 512);
-    lt.shadow.bias = -0.0012;
-    lt.shadow.normalBias = 0.025;
-    lt.shadow.radius = 2.4;
+    lt.castShadow = false;
     root.add(lt);
     return { bulb, lt };
   };
-  addCagedBulb(4.4, 0xffb868, 9.5);
-  const far = addCagedBulb(-5.2, 0xffe0b2, 12.5);
+  addCagedBulb(4.4, 0xffb868, 4.0);
+  const far = addCagedBulb(-5.2, 0xffe0b2, 5.0);
   refs.basementBulb = far.bulb;
   flickerLights.push(far.lt);
 
   // Silent Shadow Apparition behind far-left pillar
   const shadow = buildCharacter('shadow');
+  addContactShadow(shadow, tex, 0.9, 0.9, 0.012, 0.55);
   shadow.position.set(-2.35, 0, -5.8);
   shadow.rotation.y = 0.72;
   shadow.visible = false;
   root.add(shadow);
   refs.basementShadow = shadow;
 
-  const hemi = new THREE.HemisphereLight(0x1f2836, 0x0e0f10, 0.16);
+  const hemi = new THREE.HemisphereLight(0x1f2836, 0x0e0f10, 0.07);
   root.add(hemi);
 
   return {
