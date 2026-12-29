@@ -269,10 +269,12 @@ export function SettingsModal({
   settings,
   onChange,
   onClose,
+  onOpenMaterialDebug,
 }: {
   settings: GameSettings;
   onChange: (next: GameSettings) => void;
   onClose: () => void;
+  onOpenMaterialDebug?: () => void;
 }) {
   const qualities: QualityMode[] = ['balanced', 'high', 'ultra'];
   const touchModes: TouchMode[] = ['auto', 'on', 'off'];
@@ -327,6 +329,24 @@ export function SettingsModal({
           />
         </label>
 
+        <label className="block">
+          <div className="mb-2 flex justify-between text-xs text-[#ece8df]/75">
+            <span>Field of View (Vertical)</span>
+            <span className="font-mono tabular-nums">
+              {Math.round(settings.fov)}° · ~{Math.round((2 * Math.atan(Math.tan((settings.fov * Math.PI) / 360) * (16 / 9)) * 180) / Math.PI)}° horiz
+            </span>
+          </div>
+          <input
+            type="range"
+            min={45}
+            max={70}
+            step={1}
+            value={settings.fov}
+            onChange={(e) => onChange({ ...settings, fov: parseFloat(e.target.value) })}
+            className="tsuki-range"
+          />
+        </label>
+
         <div>
           <span className="mb-2 block text-xs text-[#ece8df]/75">Graphics Quality</span>
           <div className="grid grid-cols-3 gap-2">
@@ -346,6 +366,52 @@ export function SettingsModal({
             ))}
           </div>
         </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          <button
+            type="button"
+            onClick={() => onChange({ ...settings, headBob: !settings.headBob })}
+            className={`min-h-[40px] border px-2 text-xs transition-colors ${
+              settings.headBob
+                ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
+                : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
+            }`}
+          >
+            Bob: {settings.headBob ? 'On' : 'Off'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ ...settings, ps1Mode: !settings.ps1Mode })}
+            className={`min-h-[40px] border px-2 text-xs transition-colors ${
+              settings.ps1Mode
+                ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
+                : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
+            }`}
+          >
+            PS1: {settings.ps1Mode ? 'On' : 'Off'}
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ ...settings, scaleDebug: !settings.scaleDebug })}
+            className={`min-h-[40px] border px-2 text-xs transition-colors ${
+              settings.scaleDebug
+                ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
+                : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
+            }`}
+          >
+            Grid (G): {settings.scaleDebug ? 'On' : 'Off'}
+          </button>
+        </div>
+
+        {onOpenMaterialDebug && (
+          <button
+            type="button"
+            onClick={onOpenMaterialDebug}
+            className="min-h-[40px] w-full border border-[#ece8df]/22 bg-[#141820] px-3 text-xs font-medium tracking-wide text-[#ece8df]/90 transition-colors hover:border-[#d95d4c] hover:text-white"
+          >
+            Inspect PBR Materials Studio (M)
+          </button>
+        )}
 
         <div>
           <span className="mb-2 block text-xs text-[#ece8df]/75">Touch Controls</span>

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildDetailedCharacter } from './characters';
 import type { TsukikageTextures } from './textures';
 
 export function addContactShadow(
@@ -608,75 +609,7 @@ export function buildTree(
 }
 
 export function buildCharacter(role: 'kenji' | 'aoi' | 'shadow'): THREE.Group {
-  const g = new THREE.Group();
-  const isShadow = role === 'shadow';
-  const skinMat = new THREE.MeshStandardMaterial({
-    color: isShadow ? 0x090a0d : role === 'aoi' ? 0xe0c0a8 : 0xd6b298,
-    roughness: isShadow ? 0.95 : 0.72,
-  });
-  const topMat = new THREE.MeshStandardMaterial({
-    color: isShadow ? 0x08090c : role === 'kenji' ? 0x263140 : 0x5c3438,
-    roughness: 0.85,
-  });
-  const pantsMat = new THREE.MeshStandardMaterial({
-    color: isShadow ? 0x07080a : role === 'kenji' ? 0x1e2024 : 0x222630,
-    roughness: 0.9,
-  });
-  const hairMat = new THREE.MeshStandardMaterial({
-    color: isShadow ? 0x050608 : role === 'aoi' ? 0x19171a : 0x221f1c,
-    roughness: 0.75,
-  });
-  const heightScale = role === 'aoi' ? 0.93 : role === 'shadow' ? 1.12 : 1.0;
-
-  // Shoes & Legs
-  [-0.095, 0.095].forEach((x) => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.82, 8), pantsMat);
-    leg.position.set(x, 0.43, 0);
-    leg.castShadow = !isShadow;
-    g.add(leg);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.24), hairMat);
-    shoe.position.set(x, 0.035, 0.05);
-    g.add(shoe);
-  });
-
-  // Torso jacket
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.56, 0.21), topMat);
-  torso.position.y = 1.12;
-  torso.castShadow = !isShadow;
-  g.add(torso);
-
-  // Arms
-  [-0.23, 0.23].forEach((x, idx) => {
-    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.54, 7), topMat);
-    arm.position.set(x, 1.08, 0);
-    arm.rotation.z = idx === 0 ? 0.08 : -0.08;
-    g.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 6), skinMat);
-    hand.position.set(x * 1.08, 0.79, 0.02);
-    g.add(hand);
-  });
-
-  // Neck & Head
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 7), skinMat);
-  neck.position.y = 1.44;
-  g.add(neck);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.125, 10, 8), skinMat);
-  head.scale.set(0.92, 1.08, 0.96);
-  head.position.y = 1.6;
-  head.castShadow = !isShadow;
-  g.add(head);
-
-  // Hair cap
-  const hair = new THREE.Mesh(new THREE.SphereGeometry(0.132, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), hairMat);
-  hair.position.set(0, 1.62, -0.01);
-  g.add(hair);
-  if (role === 'aoi' || isShadow) {
-    const backHair = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.34, 0.08), hairMat);
-    backHair.position.set(0, 1.47, -0.09);
-    g.add(backHair);
-  }
-  g.scale.setScalar(heightScale);
-  return g;
+  return buildDetailedCharacter(role);
 }
 
 export function buildBackpack(color = 0x2c3c36): THREE.Group {

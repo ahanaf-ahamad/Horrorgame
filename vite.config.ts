@@ -38,6 +38,11 @@ export default defineConfig(() => {
         'lucide-react',
         'three',
         'three/addons/environments/RoomEnvironment.js',
+        'three/addons/postprocessing/EffectComposer.js',
+        'three/addons/postprocessing/RenderPass.js',
+        'three/addons/postprocessing/UnrealBloomPass.js',
+        'three/addons/postprocessing/ShaderPass.js',
+        'three/addons/postprocessing/OutputPass.js',
       ],
     },
     resolve: {

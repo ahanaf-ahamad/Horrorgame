@@ -12,6 +12,10 @@ export const DEFAULT_SETTINGS: GameSettings = {
   brightness: 1.0,
   quality: 'ultra',
   touchMode: 'auto',
+  fov: 52,
+  headBob: true,
+  scaleDebug: false,
+  ps1Mode: false,
 };
 
 export function loadSettings(): GameSettings {
@@ -32,6 +36,10 @@ export function loadSettings(): GameSettings {
         parsed.touchMode === 'on' || parsed.touchMode === 'off' || parsed.touchMode === 'auto'
           ? parsed.touchMode
           : 'auto',
+      fov: clamp(parsed.fov ?? DEFAULT_SETTINGS.fov, 45, 70),
+      headBob: typeof parsed.headBob === 'boolean' ? parsed.headBob : DEFAULT_SETTINGS.headBob,
+      scaleDebug: Boolean(parsed.scaleDebug ?? DEFAULT_SETTINGS.scaleDebug),
+      ps1Mode: Boolean(parsed.ps1Mode ?? DEFAULT_SETTINGS.ps1Mode),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

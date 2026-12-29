@@ -64,6 +64,12 @@ function makeInitialSnapshot(): GameSnapshot {
     isEndingScreen: false,
     endingLines: PART_ONE_END_LINES,
     endingIndex: 0,
+    materialDebugOpen: false,
+    materialChannel: 'pbr',
+    usesWebglPostFx: false,
+    cutsceneActive: false,
+    cutsceneSubtitle: null,
+    fadeSeq: 0,
   };
 }
 
@@ -74,6 +80,7 @@ export function App() {
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
   const [snap, setSnap] = useState<GameSnapshot>(() => makeInitialSnapshot());
   const [modal, setModal] = useState<null | 'save' | 'load' | 'settings' | 'credits'>(null);
+  const [fadeOpacity, setFadeOpacity] = useState(0);
 
   const isTouchDevice = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -85,15 +92,37 @@ export function App() {
 
   useEffect(() => {
     if (!mountRef.current) return;
-    const engine = new TsukikageEngine(mountRef.current, loadSettings(), (next) => {
-      setSnap(next);
-    });
+    const engine = new TsukikageEngine(
+      mountRef.current,
+      loadSettings(),
+      (next) => {
+        setSnap(next);
+      },
+      (nextSettings) => {
+        setSettings(nextSettings);
+      },
+    );
     engineRef.current = engine;
     return () => {
       engine.dispose();
       engineRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (snap.fadeSeq === 0) return;
+    setFadeOpacity(1);
+    let innerRaf = 0;
+    const outerRaf = window.requestAnimationFrame(() => {
+      innerRaf = window.requestAnimationFrame(() => {
+        setFadeOpacity(0);
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(outerRaf);
+      window.cancelAnimationFrame(innerRaf);
+    };
+  }, [snap.fadeSeq]);
 
   const handleSettingsChange = (next: GameSettings) => {
     setSettings(next);
@@ -113,8 +142,8 @@ export function App() {
       {/* Isolated WebGL canvas container */}
       <div ref={mountRef} className="absolute inset-0 h-full w-full" />
 
-      {/* Subtle compositor-safe vignette & fine grain during active play */}
-      {(snap.phase === 'playing' || snap.phase === 'menu') && (
+      {/* Subtle CSS fallback vignette & grain only when WebGL post-processing is bypassed */}
+      {!snap.usesWebglPostFx && !snap.materialDebugOpen && (snap.phase === 'playing' || snap.phase === 'menu') && (
         <>
           <div className="tsuki-vignette pointer-events-none fixed inset-0 z-10" />
           <div className="tsuki-grain pointer-events-none fixed inset-0 z-10" />
@@ -123,7 +152,72 @@ export function App() {
 
       <RotateDeviceGuard />
 
-      {snap.phase === 'menu' && (
+      {snap.materialDebugOpen && (
+        <div className="pointer-events-none fixed inset-0 z-40">
+          {/* Interactive look surface inside material studio */}
+          <div
+            onPointerDown={(e) => {
+              if (!showTouch) {
+                engineRef.current?.requestPointerLock();
+                return;
+              }
+              const target = e.currentTarget;
+              target.dataset.lx = String(e.clientX);
+              target.dataset.ly = String(e.clientY);
+              target.setPointerCapture(e.pointerId);
+            }}
+            onPointerMove={(e) => {
+              if (!showTouch || e.currentTarget.dataset.lx === undefined) return;
+              const dx = e.clientX - Number(e.currentTarget.dataset.lx);
+              const dy = e.clientY - Number(e.currentTarget.dataset.ly);
+              e.currentTarget.dataset.lx = String(e.clientX);
+              e.currentTarget.dataset.ly = String(e.clientY);
+              engineRef.current?.addTouchLook(dx, dy);
+            }}
+            onPointerUp={(e) => {
+              delete e.currentTarget.dataset.lx;
+              delete e.currentTarget.dataset.ly;
+            }}
+            className="pointer-events-auto absolute inset-0"
+          />
+
+          <div className="pointer-events-auto absolute inset-x-0 top-4 z-10 flex flex-wrap items-center justify-between gap-2 px-5">
+            <div className="border border-[#ece8df]/16 bg-[#0a0d12]/88 px-3.5 py-2 text-xs">
+              <span className="font-serif text-sm text-[#f5f2eb]">PBR Material Studio</span>
+              <span className="ml-2.5 text-[#ece8df]/55">12 GPU GLSL seamless recipes · 2×2 tile check</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(['pbr', 'albedo', 'normal', 'roughness', 'ao'] as const).map((ch, i) => (
+                <button
+                  key={ch}
+                  type="button"
+                  onClick={() => engineRef.current?.setMaterialChannel(ch)}
+                  className={`min-h-[36px] border px-3 text-xs capitalize transition-colors ${
+                    snap.materialChannel === ch
+                      ? 'border-[#d95d4c] bg-[#d95d4c]/25 text-white'
+                      : 'border-[#ece8df]/18 bg-[#0a0d12]/85 text-[#ece8df]/75 hover:text-white'
+                  }`}
+                >
+                  {i + 1} {ch === 'pbr' ? 'PBR' : ch === 'ao' ? 'AO' : ch}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => engineRef.current?.closeMaterialDebug()}
+                className="min-h-[36px] border border-[#ece8df]/30 bg-[#1a1f28]/92 px-3.5 text-xs font-medium text-[#f5f2eb] hover:border-[#d95d4c]"
+              >
+                Close (M)
+              </button>
+            </div>
+          </div>
+
+          <div className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2 border border-[#ece8df]/14 bg-[#0a0d12]/80 px-4 py-1.5 text-[11px] text-[#ece8df]/65">
+            Click to look · WASD walk closer · 1–5 switch channel · M or Esc to exit
+          </div>
+        </div>
+      )}
+
+      {!snap.materialDebugOpen && snap.phase === 'menu' && (
         <MainMenu
           hasAnySave={snap.hasAnySave}
           muted={settings.muted}
@@ -182,7 +276,7 @@ export function App() {
         />
       )}
 
-      {snap.phase === 'playing' && (
+      {!snap.materialDebugOpen && snap.phase === 'playing' && !snap.cutsceneActive && (
         <GameplayHud
           snap={snap}
           muted={settings.muted}
@@ -197,6 +291,43 @@ export function App() {
           onPause={() => engineRef.current?.pause()}
         />
       )}
+
+      {!snap.materialDebugOpen && snap.phase === 'playing' && snap.cutsceneActive && (
+        <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between">
+          <div className="h-[11vh] min-h-[44px] max-h-[96px] w-full bg-black transition-transform duration-500" />
+          <div className="pointer-events-auto flex h-[13vh] min-h-[60px] max-h-[112px] w-full items-center justify-between gap-4 bg-black px-6">
+            <div className="min-w-0 flex-1">
+              {snap.cutsceneSubtitle && (
+                <div className="max-w-3xl">
+                  {snap.cutsceneSubtitle.speaker && (
+                    <span className="mr-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#d95d4c]">
+                      {snap.cutsceneSubtitle.speaker}
+                    </span>
+                  )}
+                  <span className="font-serif text-sm text-[#f2eee6] sm:text-base">
+                    {snap.cutsceneSubtitle.text}
+                  </span>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.skipCutscene()}
+              className="min-h-[36px] shrink-0 border border-[#ece8df]/28 bg-[#12141a]/90 px-4 text-xs uppercase tracking-[0.14em] text-[#ece8df] transition-colors hover:border-[#d95d4c] hover:text-white"
+            >
+              Skip (Space)
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Smooth black scene / cutscene transition curtain */}
+      <div
+        style={{ opacity: fadeOpacity }}
+        className={`pointer-events-none fixed inset-0 z-50 bg-black ${
+          fadeOpacity === 1 ? 'transition-none' : 'transition-opacity duration-700 ease-out'
+        }`}
+      />
 
       {snap.phase === 'playing' && activeDialogue && (
         <DialogueOverlay
@@ -250,11 +381,15 @@ export function App() {
         />
       )}
 
-      {modal === 'settings' && (
+      {!snap.materialDebugOpen && modal === 'settings' && (
         <SettingsModal
           settings={settings}
           onChange={handleSettingsChange}
           onClose={() => setModal(null)}
+          onOpenMaterialDebug={() => {
+            setModal(null);
+            engineRef.current?.openMaterialDebug();
+          }}
         />
       )}
 

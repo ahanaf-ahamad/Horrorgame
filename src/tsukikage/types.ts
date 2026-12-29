@@ -41,6 +41,10 @@ export interface GameSettings {
   brightness: number;
   quality: QualityMode;
   touchMode: TouchMode;
+  fov: number;
+  headBob: boolean;
+  scaleDebug: boolean;
+  ps1Mode: boolean;
 }
 
 export interface DialogueLine {
@@ -94,6 +98,10 @@ export interface StoryFlags {
   gotBackpack?: boolean;
   gotTorches?: boolean;
   sawBasementShadow?: boolean;
+  // Slow-burn horror audio/event cues
+  heardStreetCue?: boolean;
+  heardAptCreak?: boolean;
+  heardBasementCue?: boolean;
   // Optional toggles
   fridgeOpen?: boolean;
 }
@@ -159,6 +167,12 @@ export interface GameSnapshot {
   isEndingScreen: boolean;
   endingLines: string[];
   endingIndex: number;
+  materialDebugOpen: boolean;
+  materialChannel: 'pbr' | 'albedo' | 'normal' | 'roughness' | 'ao';
+  usesWebglPostFx: boolean;
+  cutsceneActive: boolean;
+  cutsceneSubtitle: { speaker: string; text: string } | null;
+  fadeSeq: number;
 }
 
 export interface InteractableDef {

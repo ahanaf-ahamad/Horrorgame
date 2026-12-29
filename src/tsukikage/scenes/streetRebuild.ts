@@ -1,0 +1,822 @@
+import * as THREE from 'three';
+import {
+  buildAcUnit,
+  buildBicycle,
+  buildCharacter,
+  buildChochinLantern,
+  buildKeiVan,
+  buildSaggingWire,
+  buildSignalPole,
+  buildStreetLamp,
+  buildTrafficCone,
+  buildVendingMachine,
+} from '../props';
+import type { GpuPbrLibrary } from '../pbrTextures';
+import type { TsukikageTextures } from '../textures';
+import type { TimeMood } from '../types';
+import type { BuiltWorld } from '../worlds';
+
+interface Aabb2D {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+function addBoxCollider(colliders: Aabb2D[], cx: number, cz: number, w: number, d: number): void {
+  colliders.push({
+    minX: cx - w / 2,
+    maxX: cx + w / 2,
+    minZ: cz - d / 2,
+    maxZ: cz + d / 2,
+  });
+}
+
+function withUv1<T extends THREE.BufferGeometry>(geo: T, sx = 1, sy = 1): T {
+  const uv = geo.getAttribute('uv');
+  if (uv) {
+    if (sx !== 1 || sy !== 1) {
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) * sx, uv.getY(i) * sy);
+      }
+      uv.needsUpdate = true;
+    }
+    geo.setAttribute('uv1', uv.clone());
+  }
+  return geo;
+}
+
+function makeLayeredPine(seed: number, barkMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const h = 5.4 + ((seed * 17) % 24) * 0.1;
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.2, h * 0.62, 7), barkMat);
+  trunk.position.y = h * 0.31;
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  const needleColors = [0x1c2d20, 0x223826, 0x18271b];
+  const tiers = 5;
+  for (let i = 0; i < tiers; i++) {
+    const t = i / (tiers - 1);
+    const rad = 1.65 - t * 1.05;
+    const ch = 1.35 - t * 0.32;
+    const tierMat = new THREE.MeshStandardMaterial({
+      color: needleColors[i % needleColors.length],
+      roughness: 0.92,
+      flatShading: true,
+    });
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(rad, ch, 8), tierMat);
+    cone.position.y = h * 0.38 + i * 0.72;
+    cone.rotation.y = seed + i * 0.65;
+    cone.castShadow = true;
+    cone.receiveShadow = true;
+    g.add(cone);
+  }
+  return g;
+}
+
+function makeStreetTree(seed: number, barkMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.18, 2.8, 7), barkMat);
+  trunk.position.y = 1.4;
+  trunk.castShadow = true;
+  g.add(trunk);
+
+  // Subtle forked branches
+  [-0.32, 0.28].forEach((ang, idx) => {
+    const br = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.09, 1.3, 6), barkMat);
+    br.position.set(idx === 0 ? -0.22 : 0.2, 2.65, 0);
+    br.rotation.z = ang;
+    g.add(br);
+  });
+
+  // Layered multi-cluster canopy (less puff-ball than a single dodecahedron)
+  const leafPalette = [0x2a3f28, 0x344c30, 0x233522];
+  const offsets: [number, number, number, number][] = [
+    [0, 3.65, 0, 1.05],
+    [-0.65, 3.25, 0.28, 0.78],
+    [0.68, 3.3, -0.2, 0.82],
+    [0.12, 3.15, 0.66, 0.7],
+    [-0.18, 3.2, -0.62, 0.74],
+    [0.1, 4.2, 0.08, 0.66],
+  ];
+  offsets.forEach(([ox, oy, oz, r], i) => {
+    const mat = new THREE.MeshStandardMaterial({
+      color: leafPalette[i % leafPalette.length],
+      roughness: 0.9,
+      flatShading: true,
+    });
+    const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
+    m.scale.set(1.12, 0.74, 1.05);
+    m.position.set(ox, oy, oz);
+    m.rotation.set(seed * 0.2 + i, seed + i * 0.9, 0);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  });
+  return g;
+}
+
+function makeDetailedUtilityPole(hasTransformer: boolean, concreteMat: THREE.Material, metalMat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(withUv1(new THREE.CylinderGeometry(0.11, 0.165, 9.6, 10), 1, 3), concreteMat);
+  pole.position.y = 4.8;
+  pole.castShadow = true;
+  pole.receiveShadow = true;
+  g.add(pole);
+
+  // Steel climbing step bolts alternating up the side
+  for (let y = 2.4; y <= 7.8; y += 0.55) {
+    const side = Math.round(y * 2) % 2 === 0 ? 1 : -1;
+    const peg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.025), metalMat);
+    peg.position.set(side * 0.16, y, 0);
+    g.add(peg);
+  }
+
+  // Dual steel crossarms with ceramic pin insulators
+  const insMat = new THREE.MeshStandardMaterial({ color: 0xe6e4de, roughness: 0.25, metalness: 0.1 });
+  [8.95, 8.1].forEach((ay, idx) => {
+    const w = idx === 0 ? 1.85 : 1.45;
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, 0.09), metalMat);
+    arm.position.set(0, ay, 0);
+    arm.castShadow = true;
+    g.add(arm);
+    [-w * 0.42, 0, w * 0.42].forEach((ix) => {
+      const ins = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.042, 0.14, 8), insMat);
+      ins.position.set(ix, ay + 0.09, 0);
+      g.add(ins);
+    });
+  });
+
+  if (hasTransformer) {
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.85, 10), metalMat);
+    tr.position.set(0.32, 6.85, 0.08);
+    tr.castShadow = true;
+    g.add(tr);
+  }
+  return g;
+}
+
+export function buildStreetRebuild(
+  tex: TsukikageTextures,
+  pbrLib?: GpuPbrLibrary | null,
+): BuiltWorld {
+  const root = new THREE.Group();
+  root.name = 'suginami_suburb_street_rebuild';
+  const colliders: Aabb2D[] = [];
+  const flickerLights: THREE.PointLight[] = [];
+  const refs: BuiltWorld['refs'] = {};
+
+  // --- Shared GPU GLSL PBR Materials ---
+  const roadMat = pbrLib
+    ? pbrLib.get('wet_asphalt').createMaterial(1, 1)
+    : new THREE.MeshStandardMaterial({
+        map: tex.asphalt.map,
+        bumpMap: tex.asphalt.bumpMap,
+        bumpScale: 0.03,
+        roughnessMap: tex.asphalt.roughnessMap,
+        roughness: 0.72,
+        metalness: 0.08,
+      });
+
+  const concreteMat = pbrLib
+    ? pbrLib.get('danchi_concrete').createMaterial(1, 1)
+    : new THREE.MeshStandardMaterial({ map: tex.danchiConcrete.map, bumpMap: tex.danchiConcrete.bumpMap, bumpScale: 0.035, roughness: 0.88 });
+
+  const stuccoMat = pbrLib
+    ? pbrLib.get('mossy_plaster').createMaterial(1, 1)
+    : new THREE.MeshStandardMaterial({ map: tex.stuccoWall.map, bumpMap: tex.stuccoWall.bumpMap, bumpScale: 0.03, roughness: 0.88 });
+
+  const rustedMat = pbrLib
+    ? pbrLib.get('rusted_corrugated').createMaterial(1, 1)
+    : new THREE.MeshStandardMaterial({ map: tex.rustedMetal.map, bumpMap: tex.rustedMetal.bumpMap, bumpScale: 0.045, roughness: 0.74, metalness: 0.35 });
+
+  const roofMat = pbrLib
+    ? pbrLib.get('kawara_roof').createMaterial(1, 1)
+    : new THREE.MeshStandardMaterial({ map: tex.kawaraRoof.map, bumpMap: tex.kawaraRoof.bumpMap, bumpScale: 0.05, roughness: 0.65 });
+
+  const darkMetalMat = pbrLib
+    ? pbrLib.get('dark_anodized_metal').createMaterial(1, 1)
+    : new THREE.MeshStandardMaterial({ color: 0x3b414a, roughness: 0.34, metalness: 0.82 });
+
+  const sidewalkMat = new THREE.MeshStandardMaterial({
+    map: tex.sidewalk.map,
+    bumpMap: tex.sidewalk.bumpMap,
+    bumpScale: 0.025,
+    roughness: 0.82,
+  });
+
+  const barkMat = new THREE.MeshStandardMaterial({
+    map: tex.bark.map,
+    bumpMap: tex.bark.bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.94,
+  });
+
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x5c5b57, roughness: 0.48, metalness: 0.58 });
+  const danchiDoorMat = new THREE.MeshStandardMaterial({ color: 0x675b4c, roughness: 0.58, metalness: 0.25 });
+  const darkWinMat = new THREE.MeshStandardMaterial({ color: 0x161d28, roughness: 0.18, metalness: 0.62 });
+  const warmWinMat = new THREE.MeshStandardMaterial({
+    color: 0xffd79e,
+    emissive: 0xffb864,
+    emissiveIntensity: 0.9,
+    roughness: 0.22,
+  });
+
+  // --- WET ASPHALT ROAD (140 × 140 m, uv1 scaled to real ~3 m damp tiles) ---
+  const ground = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(140, 140), 32, 32), roadMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  root.add(ground);
+
+  // Raised concrete sidewalks + curbstone edge + metal gutter grates flanking backstreet
+  const grateMat = new THREE.MeshStandardMaterial({ color: 0x2e3338, roughness: 0.55, metalness: 0.78 });
+  [-4.3, 4.3].forEach((sx) => {
+    const sw = new THREE.Mesh(withUv1(new THREE.BoxGeometry(2.8, 0.12, 28), 1.4, 14), sidewalkMat);
+    sw.position.set(sx, 0.06, 10);
+    sw.receiveShadow = true;
+    root.add(sw);
+    // Crisp concrete curb lip
+    const curbX = sx < 0 ? sx + 1.43 : sx - 1.43;
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.13, 28), concreteMat);
+    curb.position.set(curbX, 0.065, 10);
+    curb.receiveShadow = true;
+    root.add(curb);
+    // Metal roadside drainage grates every 6 m
+    const grateX = sx < 0 ? curbX + 0.24 : curbX - 0.24;
+    for (let z = -2; z <= 22; z += 6) {
+      const gr = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.015, 0.85), grateMat);
+      gr.position.set(grateX, 0.008, z);
+      root.add(gr);
+    }
+  });
+
+  // Main street crosswalk (Seijogakuen-mae ref) at z = -7
+  const whitePaintMat = new THREE.MeshStandardMaterial({
+    color: 0xd9dad6,
+    roughness: 0.62,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  for (let i = -3; i <= 3; i++) {
+    const stripe = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 3.6), whitePaintMat);
+    stripe.rotation.x = -Math.PI / 2;
+    stripe.position.set(i * 1.15, 0.015, -7);
+    root.add(stripe);
+  }
+  for (let z = 22; z >= -2; z -= 4.5) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.2), whitePaintMat);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(0, 0.015, z);
+    root.add(dash);
+  }
+  // Yellow Tenji tactile paving strips
+  const tenjiMat = new THREE.MeshStandardMaterial({ map: tex.tenji, roughness: 0.7 });
+  [-4.2, 4.2].forEach((x) => {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.025, 0.65), tenjiMat);
+    strip.position.set(x, 0.125, -4.4);
+    root.add(strip);
+  });
+
+  // --- SOUTH: DANCHI APARTMENT BUILDING ---
+  const danchiGroup = new THREE.Group();
+  const danchiBody = new THREE.Mesh(withUv1(new THREE.BoxGeometry(16, 11.4, 5.2), 5.0, 3.6), concreteMat);
+  danchiBody.position.set(0, 5.7, 29.2);
+  danchiBody.castShadow = true;
+  danchiBody.receiveShadow = true;
+  danchiGroup.add(danchiBody);
+
+  // Ground-floor awning canopy + steel mailbox bank
+  const entryAwning = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 1.45), concreteMat);
+  entryAwning.position.set(0, 2.55, 25.95);
+  entryAwning.castShadow = true;
+  danchiGroup.add(entryAwning);
+  const mailbox = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.85, 0.35), darkMetalMat);
+  mailbox.position.set(-2.3, 1.25, 26.45);
+  danchiGroup.add(mailbox);
+
+  for (let fl = 1; fl <= 3; fl++) {
+    const fy = fl * 2.85;
+    const slab = new THREE.Mesh(withUv1(new THREE.BoxGeometry(16.2, 0.18, 1.3), 5, 0.5), concreteMat);
+    slab.position.set(0, fy, 26.0);
+    slab.castShadow = true;
+    slab.receiveShadow = true;
+    danchiGroup.add(slab);
+
+    const railTop = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.06, 0.06), railMat);
+    railTop.position.set(0, fy + 1.05, 25.4);
+    danchiGroup.add(railTop);
+
+    // Open vertical steel pickets instead of solid opaque parapet slab
+    const midBar = new THREE.Mesh(new THREE.BoxGeometry(16.2, 0.04, 0.04), railMat);
+    midBar.position.set(0, fy + 0.18, 25.4);
+    danchiGroup.add(midBar);
+    for (let px = -7.8; px <= 7.8; px += 0.65) {
+      const picket = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.92, 0.032), railMat);
+      picket.position.set(px, fy + 0.58, 25.4);
+      danchiGroup.add(picket);
+    }
+
+    // Recessed unit doors & framed windows
+    [-5.2, -1.6, 2.0, 5.4].forEach((dx) => {
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.98, 2.08, 0.12), darkMetalMat);
+      frame.position.set(dx, fy + 1.04, 26.58);
+      danchiGroup.add(frame);
+      const dr = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.98, 0.06), danchiDoorMat);
+      dr.position.set(dx, fy + 1.0, 26.55);
+      danchiGroup.add(dr);
+
+      const winFrame = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.96, 0.12), darkMetalMat);
+      winFrame.position.set(dx + 1.25, fy + 1.35, 26.58);
+      danchiGroup.add(winFrame);
+      const win = new THREE.Mesh(
+        new THREE.BoxGeometry(0.94, 0.82, 0.06),
+        fl === 1 && dx === -1.6 ? warmWinMat : darkWinMat,
+      );
+      win.position.set(dx + 1.25, fy + 1.35, 26.55);
+      danchiGroup.add(win);
+    });
+  }
+  const stairBlock = new THREE.Mesh(withUv1(new THREE.BoxGeometry(2.6, 11.4, 1.6), 1, 3.6), concreteMat);
+  stairBlock.position.set(8.6, 5.7, 26.6);
+  danchiGroup.add(stairBlock);
+  const hydrant = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.72, 0.22),
+    new THREE.MeshStandardMaterial({ color: 0xaa2e22, roughness: 0.42 }),
+  );
+  hydrant.position.set(6.5, 1.15, 26.5);
+  danchiGroup.add(hydrant);
+  root.add(danchiGroup);
+  addBoxCollider(colliders, 0, 28.4, 19, 5.6);
+
+  // Kei van + orange traffic cones in front of Danchi
+  const van = buildKeiVan(tex);
+  van.rotation.y = Math.PI / 2;
+  van.position.set(-4.2, 0, 23.2);
+  root.add(van);
+  addBoxCollider(colliders, -4.2, 23.2, 3.6, 1.8);
+
+  [
+    [2.6, 22.8],
+    [3.4, 21.8],
+    [4.4, 22.4],
+  ].forEach(([cx, cz]) => {
+    const c = buildTrafficCone();
+    c.position.set(cx, 0, cz);
+    root.add(c);
+  });
+
+  // --- BACKSTREET HOUSES (mossy plaster + rusted corrugated steel with metal mask!) ---
+  const buildHouse = (
+    x: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    mat: THREE.Material,
+    facingRight: boolean,
+    litUpper = false,
+  ) => {
+    const hg = new THREE.Group();
+    const box = new THREE.Mesh(withUv1(new THREE.BoxGeometry(w, h, d), w / 2.2, h / 2.2), mat);
+    box.position.y = h / 2;
+    box.castShadow = true;
+    box.receiveShadow = true;
+    hg.add(box);
+
+    // Low concrete foundation plinth
+    const plinth = new THREE.Mesh(withUv1(new THREE.BoxGeometry(w + 0.08, 0.36, d + 0.08), w / 2.5, 0.2), concreteMat);
+    plinth.position.y = 0.18;
+    hg.add(plinth);
+
+    // Overhanging kawara smoked-clay sloped roof silhouette + metal gutter edge
+    const roofBase = new THREE.Mesh(withUv1(new THREE.BoxGeometry(w + 0.65, 0.45, d + 0.65), w / 1.8, d / 1.8), roofMat);
+    roofBase.position.y = h + 0.22;
+    roofBase.castShadow = true;
+    hg.add(roofBase);
+    const roofRidge = new THREE.Mesh(withUv1(new THREE.ConeGeometry(Math.max(w, d) * 0.62, 1.25, 4), 2, 1.5), roofMat);
+    roofRidge.rotation.y = Math.PI / 4;
+    roofRidge.scale.set(1.0, 1.0, Math.min(w, d) / Math.max(w, d) + 0.12);
+    roofRidge.position.y = h + 1.0;
+    roofRidge.castShadow = true;
+    hg.add(roofRidge);
+
+    const sideX = facingRight ? w / 2 : -w / 2;
+    const out = facingRight ? 1 : -1;
+
+    // Recessed framed windows (ground & upper floor)
+    [
+      { wy: 1.85, wz: -0.6, ww: 1.45, wh: 1.08, lit: false },
+      { wy: h - 1.45, wz: 0.6, ww: 1.55, wh: 1.18, lit: litUpper },
+    ].forEach((ws) => {
+      const f = new THREE.Mesh(new THREE.BoxGeometry(0.14, ws.wh + 0.12, ws.ww + 0.12), darkMetalMat);
+      f.position.set(sideX + out * 0.04, ws.wy, ws.wz);
+      hg.add(f);
+      const pane = new THREE.Mesh(new THREE.BoxGeometry(0.06, ws.wh, ws.ww), ws.lit ? warmWinMat : darkWinMat);
+      pane.position.set(sideX + out * 0.09, ws.wy, ws.wz);
+      hg.add(pane);
+    });
+
+    // Balcony slab + steel rail
+    const balcSlab = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.1, 2.6), concreteMat);
+    balcSlab.position.set(sideX + out * 0.36, h - 2.15, 0.6);
+    hg.add(balcSlab);
+    const balcRail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.85, 2.58), railMat);
+    balcRail.position.set(sideX + out * 0.7, h - 1.72, 0.6);
+    hg.add(balcRail);
+
+    // Rainwater downspout pipe running corner to curb
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h, 8), darkMetalMat);
+    pipe.position.set(sideX + out * 0.06, h / 2, d / 2 - 0.18);
+    hg.add(pipe);
+
+    // AC condenser unit outside
+    const ac = buildAcUnit();
+    ac.rotation.y = facingRight ? Math.PI / 2 : -Math.PI / 2;
+    ac.position.set(sideX + out * 0.18, 0, -1.8);
+    hg.add(ac);
+
+    hg.position.set(x, 0, z);
+    root.add(hg);
+    addBoxCollider(colliders, x, z, w + 0.3, d + 0.3);
+  };
+
+  // West side backstreet houses (including hero rusted corrugated steel house!)
+  buildHouse(-7.8, 17.5, 5.4, 6.2, 6.2, stuccoMat, true, false);
+  buildHouse(-7.8, 9.8, 5.2, 5.8, 6.8, rustedMat, true, true);
+  buildHouse(-7.8, 2.2, 5.4, 6.4, 5.6, stuccoMat, true, false);
+
+  // East side backstreet houses
+  buildHouse(7.8, 18.2, 5.2, 6.5, 6.4, stuccoMat, false, true);
+  buildHouse(7.8, 10.6, 5.2, 6.0, 5.8, stuccoMat, false, false);
+  buildHouse(7.8, 2.4, 5.6, 6.2, 5.8, stuccoMat, false, false);
+
+  // Glowing Japanese Vending Machine
+  const vending = buildVendingMachine(tex);
+  vending.rotation.y = -Math.PI / 2;
+  vending.position.set(4.65, 0.12, 6.8);
+  root.add(vending);
+  const vGlow = new THREE.PointLight(0xaadfff, 11, 10, 1.7);
+  vGlow.position.set(3.9, 1.35, 6.8);
+  root.add(vGlow);
+  addBoxCollider(colliders, 4.65, 6.8, 1.0, 1.25);
+
+  // Parked commuter bicycles along alley walls
+  const bike1 = buildBicycle(0x4a3b34);
+  bike1.position.set(-4.65, 0.12, 13.5);
+  bike1.rotation.y = 0.08;
+  root.add(bike1);
+  const bike2 = buildBicycle(0x364a56);
+  bike2.position.set(4.65, 0.12, 13.2);
+  bike2.rotation.y = Math.PI - 0.1;
+  root.add(bike2);
+
+  // Green No Parking sign
+  const npPole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.035, 0.035, 2.8, 8),
+    darkMetalMat,
+  );
+  npPole.position.set(-3.45, 1.5, 5.4);
+  root.add(npPole);
+  const npSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.66, 0.34),
+    new THREE.MeshStandardMaterial({ map: tex.signNoParking, side: THREE.DoubleSide }),
+  );
+  npSign.position.set(-3.45, 2.65, 5.4);
+  root.add(npSign);
+
+  // Detailed Concrete Utility Poles + climbing pegs + insulators + sagging catenary wires
+  const poleCoords: [number, number, boolean][] = [
+    [-3.7, 19.5, true],
+    [-3.7, 7.5, false],
+    [-3.7, -3.5, true],
+    [3.7, 14.5, false],
+    [3.7, 1.0, true],
+    [3.7, -11.5, false],
+  ];
+  poleCoords.forEach(([px, pz, tr]) => {
+    const p = makeDetailedUtilityPole(tr, concreteMat, darkMetalMat);
+    p.position.set(px, 0, pz);
+    root.add(p);
+  });
+  const wirePairs: [THREE.Vector3, THREE.Vector3][] = [
+    [new THREE.Vector3(-3.7, 8.95, 19.5), new THREE.Vector3(-3.7, 8.95, 7.5)],
+    [new THREE.Vector3(-3.7, 8.1, 19.5), new THREE.Vector3(-3.7, 8.1, 7.5)],
+    [new THREE.Vector3(-3.7, 8.95, 7.5), new THREE.Vector3(-3.7, 8.95, -3.5)],
+    [new THREE.Vector3(-3.7, 8.1, 7.5), new THREE.Vector3(-3.7, 8.1, -3.5)],
+    [new THREE.Vector3(3.7, 8.95, 14.5), new THREE.Vector3(3.7, 8.95, 1.0)],
+    [new THREE.Vector3(3.7, 8.1, 1.0), new THREE.Vector3(3.7, 8.1, -11.5)],
+    [new THREE.Vector3(-3.7, 8.1, 7.5), new THREE.Vector3(3.7, 8.1, 1.0)],
+  ];
+  wirePairs.forEach(([a, b]) => root.add(buildSaggingWire(a, b, 0.55)));
+
+  // Pedestrian green signal poles
+  const sig1 = buildSignalPole();
+  sig1.position.set(-4.35, 0.12, -4.4);
+  root.add(sig1);
+  const sig2 = buildSignalPole();
+  sig2.rotation.y = Math.PI;
+  sig2.position.set(4.35, 0.12, -9.8);
+  root.add(sig2);
+
+  // Streetlamps along backstreet & intersection (1 flickers slightly at night!)
+  const lampConfigs: [number, number, number, boolean][] = [
+    [-3.45, 15.0, 0, false],
+    [3.45, 5.2, Math.PI, true],
+    [-3.5, -5.0, 0, false],
+    [8.2, -5.2, Math.PI / 2, false],
+  ];
+  lampConfigs.forEach(([lx, lz, rot, flk]) => {
+    const l = buildStreetLamp(true, flk ? 0xdde8ff : 0xffdaa0);
+    l.group.position.set(lx, 0, lz);
+    l.group.rotation.y = rot;
+    root.add(l.group);
+    if (flk && l.light) flickerLights.push(l.light);
+  });
+
+  // --- EAST SHOTENGAI ALLEY & 24H AOBA MART ---
+  const konbiniGroup = new THREE.Group();
+  const kWall = new THREE.Mesh(
+    withUv1(new THREE.BoxGeometry(8.5, 4.4, 6.2), 2.5, 1.6),
+    new THREE.MeshStandardMaterial({ color: 0xe6eae8, roughness: 0.72 }),
+  );
+  kWall.position.set(14.5, 2.2, -13.2);
+  konbiniGroup.add(kWall);
+
+  // Overhanging illuminated fascia canopy
+  const kCanopy = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.25, 1.15), darkMetalMat);
+  kCanopy.position.set(14.5, 3.05, -9.6);
+  konbiniGroup.add(kCanopy);
+
+  const kGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(7.2, 2.6),
+    new THREE.MeshStandardMaterial({
+      color: 0xf4fbff,
+      emissive: 0xdaf2ff,
+      emissiveIntensity: 1.05,
+      roughness: 0.14,
+    }),
+  );
+  kGlass.position.set(14.5, 1.45, -10.08);
+  konbiniGroup.add(kGlass);
+  // Storefront aluminum mullions
+  [-2.2, -0.7, 0.7, 2.2].forEach((mx) => {
+    const mul = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.65, 0.08), darkMetalMat);
+    mul.position.set(14.5 + mx, 1.45, -10.05);
+    konbiniGroup.add(mul);
+  });
+
+  const kSign = new THREE.Mesh(
+    new THREE.PlaneGeometry(8.4, 1.25),
+    new THREE.MeshStandardMaterial({
+      map: tex.signKonbini,
+      emissiveMap: tex.signKonbini,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.65,
+    }),
+  );
+  kSign.position.set(14.5, 3.65, -10.06);
+  konbiniGroup.add(kSign);
+  const kLight = new THREE.PointLight(0xeef8ff, 22, 16, 1.4);
+  kLight.position.set(14.2, 3.2, -8.5);
+  konbiniGroup.add(kLight);
+
+  // Adjacent shuttered shop with glowing Red Chochin Lantern & Yellow signs
+  const shutterShop = new THREE.Mesh(
+    withUv1(new THREE.BoxGeometry(5.5, 6.8, 5.2), 2.2, 2.6),
+    stuccoMat,
+  );
+  shutterShop.position.set(9.8, 3.4, -2.5);
+  konbiniGroup.add(shutterShop);
+  const shutter = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.6, 2.7),
+    new THREE.MeshStandardMaterial({
+      map: tex.shutterMetal.map,
+      bumpMap: tex.shutterMetal.bumpMap,
+      bumpScale: 0.04,
+      roughness: 0.56,
+      metalness: 0.48,
+    }),
+  );
+  shutter.position.set(9.8, 1.4, -5.12);
+  shutter.rotation.y = Math.PI;
+  konbiniGroup.add(shutter);
+
+  const lantern = buildChochinLantern(tex);
+  lantern.position.set(10.6, 2.55, -8.6);
+  konbiniGroup.add(lantern);
+  const lanternLight = new THREE.PointLight(0xff5b2e, 14, 10, 1.6);
+  lanternLight.position.set(10.6, 2.4, -8.3);
+  konbiniGroup.add(lanternLight);
+
+  const ySign1 = new THREE.Mesh(
+    new THREE.BoxGeometry(0.55, 2.1, 0.14),
+    new THREE.MeshStandardMaterial({
+      map: tex.signYellow1,
+      emissiveMap: tex.signYellow1,
+      emissive: 0xffd84a,
+      emissiveIntensity: 0.65,
+    }),
+  );
+  ySign1.position.set(10.2, 4.4, -9.8);
+  konbiniGroup.add(ySign1);
+
+  const pharmSign = new THREE.Mesh(
+    new THREE.BoxGeometry(0.58, 2.4, 0.14),
+    new THREE.MeshStandardMaterial({
+      map: tex.signPharmacy,
+      emissiveMap: tex.signPharmacy,
+      emissive: 0xf4f6f8,
+      emissiveIntensity: 0.52,
+    }),
+  );
+  pharmSign.position.set(-5.2, 4.1, -12.6);
+  konbiniGroup.add(pharmSign);
+
+  root.add(konbiniGroup);
+  addBoxCollider(colliders, 14.5, -13.2, 8.8, 6.4);
+  addBoxCollider(colliders, 9.8, -2.5, 5.7, 5.4);
+
+  // --- WEST FOREST EDGE: DISTANT KUROKAWA RESIDENCE ---
+  const mansion = new THREE.Group();
+  const mMat = new THREE.MeshStandardMaterial({
+    map: tex.mansionClapboard.map,
+    bumpMap: tex.mansionClapboard.bumpMap,
+    bumpScale: 0.025,
+    roughness: 0.85,
+  });
+  const mPlinth = new THREE.Mesh(withUv1(new THREE.BoxGeometry(11.9, 0.6, 7.6), 4, 0.3), concreteMat);
+  mPlinth.position.y = 0.3;
+  mansion.add(mPlinth);
+
+  const mBody = new THREE.Mesh(new THREE.BoxGeometry(11.5, 6.8, 7.2), mMat);
+  mBody.position.y = 3.6;
+  mansion.add(mBody);
+  const gableWing = new THREE.Mesh(new THREE.BoxGeometry(4.6, 6.8, 2.2), mMat);
+  gableWing.position.set(2.4, 3.6, 4.2);
+  mansion.add(gableWing);
+  const gableRoof = new THREE.Mesh(withUv1(new THREE.ConeGeometry(3.4, 2.2, 4), 2, 1.5), roofMat);
+  gableRoof.rotation.y = Math.PI / 4;
+  gableRoof.position.set(2.4, 8.05, 4.2);
+  mansion.add(gableRoof);
+  const mainRoof = new THREE.Mesh(withUv1(new THREE.BoxGeometry(12.4, 1.1, 8.0), 4, 2.5), roofMat);
+  mainRoof.position.y = 7.45;
+  mansion.add(mainRoof);
+  [0.6, 1.8, 3.0, 4.2].forEach((px) => {
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 3.2, 8), mMat);
+    col.position.set(px, 1.8, 5.25);
+    mansion.add(col);
+  });
+  const kWin = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.1, 1.45),
+    new THREE.MeshBasicMaterial({ color: 0xffc882 }),
+  );
+  kWin.position.set(2.4, 5.05, 5.33);
+  kWin.visible = false;
+  mansion.add(kWin);
+  refs.kurokawaWindow = kWin;
+
+  mansion.position.set(-18, 0, -21);
+  mansion.rotation.y = 0.55;
+  root.add(mansion);
+
+  // Layered pine trees & street trees (no flat dodecahedron blobs!)
+  for (let i = 0; i < 12; i++) {
+    const pine = makeLayeredPine(i * 1.7, barkMat);
+    pine.position.set(-22 + (i % 5) * 4.5, 0, -14 - Math.floor(i / 5) * 5.2);
+    root.add(pine);
+  }
+  [-5.2, -5.2, 6.2].forEach((bx, i) => {
+    const bushMat = new THREE.MeshStandardMaterial({ color: 0x223620, roughness: 0.94, flatShading: true });
+    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75 + (i % 2) * 0.2, 1), bushMat);
+    bush.scale.set(1.3, 0.65, 1.1);
+    bush.position.set(bx, 0.42, -11.5 - i * 2.2);
+    bush.castShadow = true;
+    root.add(bush);
+  });
+
+  // --- NORTH: COLLEGE GATE & OLD WING ---
+  const schoolWallMat = new THREE.MeshStandardMaterial({
+    map: tex.oldSchoolWall.map,
+    bumpMap: tex.oldSchoolWall.bumpMap,
+    bumpScale: 0.04,
+    roughness: 0.9,
+  });
+  const schoolBody = new THREE.Mesh(new THREE.BoxGeometry(20, 9.6, 7.2), schoolWallMat);
+  schoolBody.position.set(0, 4.8, -28.6);
+  schoolBody.castShadow = true;
+  root.add(schoolBody);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.55, 2.4), schoolWallMat);
+  canopy.position.set(0, 3.2, -23.9);
+  canopy.castShadow = true;
+  root.add(canopy);
+  [-2.6, 2.6].forEach((px) => {
+    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.35, 3.2, 0.35), concreteMat);
+    pil.position.set(px, 1.6, -23.0);
+    root.add(pil);
+  });
+  const sDoor = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 2.4),
+    new THREE.MeshStandardMaterial({
+      color: 0x3a4652,
+      emissive: 0x344658,
+      emissiveIntensity: 0.4,
+      roughness: 0.22,
+    }),
+  );
+  sDoor.position.set(0, 1.2, -24.98);
+  root.add(sDoor);
+  // Framed school windows
+  for (let row = 0; row < 2; row++) {
+    for (let col = -3; col <= 3; col++) {
+      if (Math.abs(col) === 0 && row === 0) continue;
+      const wf = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.6, 0.14), darkMetalMat);
+      wf.position.set(col * 2.45, 4.5 + row * 2.75, -24.98);
+      root.add(wf);
+      const sw = new THREE.Mesh(new THREE.PlaneGeometry(1.72, 1.4), darkWinMat);
+      sw.position.set(col * 2.45, 4.5 + row * 2.75, -24.9);
+      root.add(sw);
+    }
+  }
+  addBoxCollider(colliders, 0, -27.2, 22, 6.2);
+
+  // Brief spooky silhouette standing near the rusted house on Night 01 walk home
+  const alleyShadow = buildCharacter('shadow');
+  alleyShadow.position.set(-4.35, 0.12, 9.6);
+  alleyShadow.rotation.y = Math.PI / 2;
+  alleyShadow.visible = false;
+  root.add(alleyShadow);
+  refs.alleyShadow = alleyShadow;
+
+  // Multi-cluster street trees flanking street crossing
+  const st1 = makeStreetTree(1.2, barkMat);
+  st1.position.set(-5.8, 0, -14.2);
+  root.add(st1);
+  const st2 = makeStreetTree(3.4, barkMat);
+  st2.position.set(5.8, 0, -15.6);
+  root.add(st2);
+
+  // --- Lighting Rig (2048px soft shadow sun/moon + mood transitions) ---
+  const hemi = new THREE.HemisphereLight(0x88b0e0, 0x3a3630, 0.65);
+  root.add(hemi);
+  const sun = new THREE.DirectionalLight(0xfff0d6, 1.3);
+  sun.position.set(16, 28, 12);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -28;
+  sun.shadow.camera.right = 28;
+  sun.shadow.camera.top = 28;
+  sun.shadow.camera.bottom = -28;
+  sun.shadow.camera.near = 2;
+  sun.shadow.camera.far = 75;
+  sun.shadow.bias = -0.00045;
+  sun.shadow.normalBias = 0.025;
+  sun.shadow.radius = 2.6;
+  root.add(sun);
+
+  const updateMood = (mood: TimeMood) => {
+    if (mood === 'day') {
+      hemi.color.setHex(0xb8d4f2);
+      hemi.groundColor.setHex(0x6b6458);
+      hemi.intensity = 1.0;
+      sun.color.setHex(0xfff4e0);
+      sun.intensity = 2.05;
+      sun.position.set(16, 28, 12);
+      kWin.visible = false;
+      vGlow.intensity = 1.8;
+      lanternLight.intensity = 2.0;
+    } else if (mood === 'dusk') {
+      hemi.color.setHex(0x5c688f);
+      hemi.groundColor.setHex(0x2d2422);
+      hemi.intensity = 0.52;
+      sun.color.setHex(0xff9f60);
+      sun.intensity = 1.15;
+      sun.position.set(-22, 11, -14);
+      kWin.visible = true;
+      vGlow.intensity = 10;
+      lanternLight.intensity = 15;
+    } else {
+      hemi.color.setHex(0x233b69);
+      hemi.groundColor.setHex(0x14171d);
+      hemi.intensity = 0.36;
+      sun.color.setHex(0x7aa4e6);
+      sun.intensity = 0.62;
+      sun.position.set(14, 24, -10);
+      kWin.visible = true;
+      vGlow.intensity = 14;
+      lanternLight.intensity = 20;
+    }
+  };
+
+  return {
+    sceneId: 'street',
+    root,
+    colliders,
+    bounds: { minX: -5.4, maxX: 18.5, minZ: -25.0, maxZ: 24.5 },
+    surface: 'asphalt',
+    updateMood,
+    flickerLights,
+    refs,
+  };
+}

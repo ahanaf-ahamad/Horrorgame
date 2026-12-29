@@ -49,7 +49,7 @@ export const SKIP_TO_OLDWING_LINES: string[] = [
   'Day 02.',
   'I barely slept. Every lecture sounded like it was coming from behind a closed door.',
   'When evening settled over campus, Kenji and Aoi called me behind the decaying Old Wing.',
-  '19:45 PM. College Courtyard.',
+  '19:45. College Courtyard.',
 ];
 
 export const PART_ONE_END_LINES: string[] = [
