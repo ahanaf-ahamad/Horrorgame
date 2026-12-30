@@ -13,20 +13,24 @@ export type SceneId =
   | 'classroom'
   | 'konbini'
   | 'oldwing'
-  | 'basement';
+  | 'basement'
+  | 'forest'
+  | 'kurokawa_f1'
+  | 'kurokawa_f2';
 
 export type StoryStage =
-  | 'd1_morning'
-  | 'd1_walk_school'
-  | 'n1_club'
-  | 'n1_walk_store'
-  | 'n1_konbini'
-  | 'n1_walk_home'
-  | 'n1_apartment'
-  | 'd2_morning'
-  | 'd2_oldwing'
-  | 'd2_basement'
-  | 'd2_complete';
+  | 'ch01_morning'
+  | 'ch02_college'
+  | 'ch03_club'
+  | 'ch04_konbini'
+  | 'ch05_home'
+  | 'ch06_second_day'
+  | 'ch07_basement'
+  | 'ch08_forest'
+  | 'ch09_house'
+  | 'ch10_upstairs'
+  | 'ch11_escape'
+  | 'ending';
 
 export type TimeMood = 'day' | 'dusk' | 'night' | 'basement';
 
@@ -55,9 +59,15 @@ export interface GameSettings {
   ps1Mode: boolean;
 }
 
+export interface DialogueChoice {
+  id: string;
+  label: string;
+}
+
 export interface DialogueLine {
   speaker: string;
   text: string;
+  choices?: DialogueChoice[];
 }
 
 export interface TaskItem {
@@ -75,42 +85,67 @@ export interface NoteDocument {
 }
 
 export interface StoryFlags {
-  // Day 1 Morning
+  // Ch 1 Morning
+  checkedMirror?: boolean;
   packedBag?: boolean;
   ateBreakfast?: boolean;
-  // Night 1 Club
+  talkedNeighbour?: boolean;
+  readPoster?: boolean;
+  // Ch 2 College
+  talkedCollege?: boolean;
+  readClippings?: boolean;
+  // Ch 3 Club night
   talkedClub?: boolean;
-  // Konbini
-  gotMilk?: boolean;
-  gotBread?: boolean;
-  gotRice?: boolean;
-  gotFrozen?: boolean;
+  // Ch 4 Aoba Mart
+  gotDrink?: boolean;
+  gotMeal?: boolean;
   checkedOut?: boolean;
-  // Walk home beats
+  // Ch 5 Home
   heardRumor?: boolean;
   sawSilhouette?: boolean;
-  // Night 1 Apartment
   storedGroceries?: boolean;
   microwaveStarted?: boolean;
   microwaveReady?: boolean;
   ateDinner?: boolean;
   clothesCount?: number;
   readDoorNote?: boolean;
+  answeredDoor?: boolean;
+  resolvedDoorKnock?: boolean;
   lightsOff?: boolean;
   doorLocked?: boolean;
-  // Day 2 Morning
+  // Ch 6 Second day
   d2Packed?: boolean;
   d2CheckedPhone?: boolean;
-  // Day 2 Old Wing & Basement
+  talkedSecondDay?: boolean;
+  checkedPhoto?: boolean;
+  // Ch 7 Old Wing & basement
   talkedGate?: boolean;
   gotBackpack?: boolean;
   gotTorches?: boolean;
   sawBasementShadow?: boolean;
-  // Slow-burn horror audio/event cues
+  talkedKenjiOutside?: boolean;
+  // Ch 8 Forest road
+  forestHalfBeatDone?: boolean;
+  // Ch 9 Kurokawa house
+  photoPuzzleStep?: number;
+  photoSolved?: boolean;
+  foundMusicKey?: boolean;
+  musicBoxSolved?: boolean;
+  breakerStep?: number;
+  breakerSolved?: boolean;
+  foundTruth?: boolean;
+  // Ch 10 Second floor
+  inspectedAoiLeft?: boolean;
+  inspectedAoiRight?: boolean;
+  savedRealAoi?: boolean;
+  burnedTablet?: boolean;
+  // Ch 11 Escape
+  escapedF2?: boolean;
+  escapedF1?: boolean;
+  // Ambient audio cues & door toggles
   heardStreetCue?: boolean;
   heardAptCreak?: boolean;
   heardBasementCue?: boolean;
-  // Optional toggles
   fridgeOpen?: boolean;
 }
 
@@ -175,6 +210,7 @@ export interface GameSnapshot {
   isEndingScreen: boolean;
   endingLines: string[];
   endingIndex: number;
+  endingTitle: string;
   materialDebugOpen: boolean;
   materialChannel: 'pbr' | 'albedo' | 'normal' | 'roughness' | 'ao';
   usesWebglPostFx: boolean;
@@ -182,6 +218,7 @@ export interface GameSnapshot {
   cutsceneSubtitle: { speaker: string; text: string } | null;
   fadeSeq: number;
   perfStats: PerfStats;
+  devColliderDebug?: boolean;
 }
 
 export interface InteractableDef {

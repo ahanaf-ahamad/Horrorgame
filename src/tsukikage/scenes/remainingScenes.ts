@@ -1,5 +1,11 @@
 import * as THREE from 'three';
 import {
+  registerInstancedColliders,
+  registerObjectCollider,
+  registerSubPartColliders,
+  type WorldCollider,
+} from '../colliders';
+import {
   addContactShadow,
   addEdgeGrimeStrip,
   buildBackpack,
@@ -13,22 +19,6 @@ import { addInstancedGroup } from '../meshBatch';
 import type { TsukikageTextures } from '../textures';
 import type { TimeMood } from '../types';
 import type { BuiltWorld } from '../worlds';
-
-interface Aabb2D {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-function addBoxCollider(colliders: Aabb2D[], cx: number, cz: number, w: number, d: number): void {
-  colliders.push({
-    minX: cx - w / 2,
-    maxX: cx + w / 2,
-    minZ: cz - d / 2,
-    maxZ: cz + d / 2,
-  });
-}
 
 function withUv1<T extends THREE.BufferGeometry>(geo: T, sx = 1, sy = 1): T {
   const uv = geo.getAttribute('uv');
@@ -53,7 +43,7 @@ export function buildClassroomRebuild(
 ): BuiltWorld {
   const root = new THREE.Group();
   root.name = 'old_wing_classroom_2b';
-  const colliders: Aabb2D[] = [];
+  const colliders: WorldCollider[] = [];
   const flickerLights: THREE.Light[] = [];
   const refs: BuiltWorld['refs'] = {};
 
@@ -110,21 +100,25 @@ export function buildClassroomRebuild(
   north.position.set(0, H / 2, -D / 2);
   north.receiveShadow = true;
   root.add(north);
+  registerObjectCollider(colliders, north, { id: 'class_wall_north', paddingZ: 0.02, label: 'North Wall' });
   const south = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(W, H), 5.6, 1.9), wallMat);
   south.position.set(0, H / 2, D / 2);
   south.rotation.y = Math.PI;
   south.receiveShadow = true;
   root.add(south);
+  registerObjectCollider(colliders, south, { id: 'class_wall_south', paddingZ: 0.02, label: 'South Wall' });
   const west = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(D, H), 6.0, 1.9), wallMat);
   west.position.set(-W / 2, H / 2, 0);
   west.rotation.y = Math.PI / 2;
   west.receiveShadow = true;
   root.add(west);
+  registerObjectCollider(colliders, west, { id: 'class_wall_west', paddingX: 0.02, label: 'West Wall' });
   const east = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(D, H), 6.0, 1.9), wallMat);
   east.position.set(W / 2, H / 2, 0);
   east.rotation.y = -Math.PI / 2;
   east.receiveShadow = true;
   root.add(east);
+  registerObjectCollider(colliders, east, { id: 'class_wall_east', paddingX: 0.02, label: 'East Wall' });
 
   // Lower wood wainscot dado panels + baseboards on front/back/east walls
   const addDado = (x: number, z: number, sx: number, sz: number) => {
@@ -181,7 +175,7 @@ export function buildClassroomRebuild(
   mHand.rotation.z = -0.22;
   root.add(mHand);
 
-  // Teacher's podium
+  // Teacher's podium + 1998 clippings folder + club camera print
   const podium = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.92, 0.72), wainscotMat);
   podium.position.set(0, 0.46, -3.4);
   podium.castShadow = true;
@@ -189,7 +183,30 @@ export function buildClassroomRebuild(
   root.add(podium);
   const podiumShadow = addContactShadow(root, tex, 1.75, 0.96, 0.012, 0.46);
   podiumShadow.position.set(0, 0.012, -3.4);
-  addBoxCollider(colliders, 0, -3.4, 1.5, 0.8);
+  registerObjectCollider(colliders, podium, { id: 'class_podium', label: 'Podium' });
+
+  const clubClippings = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.28, 0.34),
+    new THREE.MeshStandardMaterial({ color: 0xc2b594, roughness: 0.9 }),
+  );
+  clubClippings.rotation.x = -Math.PI / 2;
+  clubClippings.rotation.z = 0.12;
+  clubClippings.position.set(0.32, 0.925, -3.38);
+  clubClippings.userData.noMerge = true;
+  root.add(clubClippings);
+  refs.clubClippings = clubClippings;
+
+  const classPhoto = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.22, 0.16),
+    new THREE.MeshStandardMaterial({ color: 0xd0cbc2, roughness: 0.55 }),
+  );
+  classPhoto.rotation.x = -Math.PI / 2;
+  classPhoto.rotation.z = -0.18;
+  classPhoto.position.set(-0.32, 0.925, -3.38);
+  classPhoto.visible = false;
+  classPhoto.userData.noMerge = true;
+  root.add(classPhoto);
+  refs.classPhoto = classPhoto;
 
   // Student desks & chairs (3 × 4 grid, instanced -> 4 draw calls instead of 144)
   const deskTransforms: { x: number; y: number; z: number }[] = [];
@@ -200,11 +217,14 @@ export function buildClassroomRebuild(
       const dz = -1.2 + r * 1.95;
       deskTransforms.push({ x: dx, y: 0, z: dz });
       chairTransforms.push({ x: dx, y: 0, z: dz + 0.52 });
-      addBoxCollider(colliders, dx, dz + 0.15, 0.72, 0.92);
     }
   }
-  addInstancedGroup(root, buildSchoolDesk(tex), deskTransforms);
-  addInstancedGroup(root, buildSchoolChair(tex), chairTransforms);
+  const deskProto = buildSchoolDesk(tex);
+  const chairProto = buildSchoolChair(tex);
+  registerInstancedColliders(colliders, deskProto, deskTransforms, { id: 'class_desk', label: 'Desk' });
+  registerInstancedColliders(colliders, chairProto, chairTransforms, { id: 'class_chair', label: 'Chair' });
+  addInstancedGroup(root, deskProto, deskTransforms);
+  addInstancedGroup(root, chairProto, chairTransforms);
 
   // Framed sliding aluminum windows along West wall (-X) with pleated curtains
   const winFrameTop = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 7.4), metalMat);
@@ -244,6 +264,7 @@ export function buildClassroomRebuild(
   lockers.position.set(-3.45, 0.925, -4.45);
   lockers.castShadow = true;
   root.add(lockers);
+  registerObjectCollider(colliders, lockers, { id: 'class_lockers', label: 'Lockers' });
   const lockerShadow = addContactShadow(root, tex, 2.15, 0.72, 0.012, 0.46);
   lockerShadow.position.set(-3.45, 0.012, -4.45);
   [-4.0, -3.45, -2.9].forEach((lx) => {
@@ -259,6 +280,7 @@ export function buildClassroomRebuild(
   const exitDoor = new THREE.Mesh(new THREE.BoxGeometry(0.07, 2.12, 1.04), wainscotMat);
   exitDoor.position.set(W / 2 - 0.07, 1.06, -2.85);
   root.add(exitDoor);
+  registerObjectCollider(colliders, doorFrame, { id: 'class_exit_door', kind: 'door', label: 'Corridor Door' });
   const doorWin = new THREE.Mesh(
     new THREE.PlaneGeometry(0.55, 0.72),
     new THREE.MeshStandardMaterial({ color: 0x162230, roughness: 0.2 }),
@@ -300,7 +322,7 @@ export function buildClassroomRebuild(
   kenji.rotation.y = 0.25;
   root.add(kenji);
   refs.clubKenji = kenji;
-  addBoxCollider(colliders, -0.95, -2.9, 0.5, 0.5);
+  registerObjectCollider(colliders, kenji, { id: 'class_kenji', kind: 'npc', label: 'Kenji' });
 
   const aoi = buildCharacter('aoi');
   addContactShadow(aoi, tex, 0.85, 0.85, 0.012, 0.48);
@@ -308,7 +330,7 @@ export function buildClassroomRebuild(
   aoi.rotation.y = -0.3;
   root.add(aoi);
   refs.clubAoi = aoi;
-  addBoxCollider(colliders, 1.05, -2.95, 0.5, 0.5);
+  registerObjectCollider(colliders, aoi, { id: 'class_aoi', kind: 'npc', label: 'Aoi' });
 
   const hemi = new THREE.HemisphereLight(0x4c6890, 0x26221e, 0.14);
   root.add(hemi);
@@ -333,7 +355,7 @@ export function buildClassroomRebuild(
     sceneId: 'classroom',
     root,
     colliders,
-    bounds: { minX: -4.2, maxX: 4.2, minZ: -4.3, maxZ: 4.35 },
+    bounds: { minX: -4.6, maxX: 4.6, minZ: -4.8, maxZ: 4.8 },
     surface: 'wood',
     updateMood,
     flickerLights,
@@ -350,7 +372,7 @@ export function buildKonbiniRebuild(
 ): BuiltWorld {
   const root = new THREE.Group();
   root.name = 'aoba_mart_konbini';
-  const colliders: Aabb2D[] = [];
+  const colliders: WorldCollider[] = [];
   const refs: BuiltWorld['refs'] = {};
 
   const W = 8.8;
@@ -388,21 +410,25 @@ export function buildKonbiniRebuild(
   north.position.set(0, H / 2, -D / 2);
   north.receiveShadow = true;
   root.add(north);
+  registerObjectCollider(colliders, north, { id: 'konbini_wall_n', paddingZ: 0.02, label: 'North Wall' });
   const south = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(W, H), 5.0, 1.8), wallMat);
   south.position.set(0, H / 2, D / 2);
   south.rotation.y = Math.PI;
   south.receiveShadow = true;
   root.add(south);
+  registerObjectCollider(colliders, south, { id: 'konbini_wall_s', paddingZ: 0.02, label: 'South Wall' });
   const west = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(D, H), 4.2, 1.8), wallMat);
   west.position.set(-W / 2, H / 2, 0);
   west.rotation.y = Math.PI / 2;
   west.receiveShadow = true;
   root.add(west);
+  registerObjectCollider(colliders, west, { id: 'konbini_wall_w', paddingX: 0.02, label: 'West Wall' });
   const east = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(D, H), 4.2, 1.8), wallMat);
   east.position.set(W / 2, H / 2, 0);
   east.rotation.y = -Math.PI / 2;
   east.receiveShadow = true;
   root.add(east);
+  registerObjectCollider(colliders, east, { id: 'konbini_wall_e', paddingX: 0.02, label: 'East Wall' });
   addEdgeGrimeStrip(root, tex, W, 0.28, 0, 0, -D / 2 + 0.015, 0, 0.34);
   addEdgeGrimeStrip(root, tex, W, 0.28, 0, 0, D / 2 - 0.015, Math.PI, 0.34);
   addEdgeGrimeStrip(root, tex, D, 0.28, -W / 2 + 0.015, 0, 0, Math.PI / 2, 0.34);
@@ -412,6 +438,7 @@ export function buildKonbiniRebuild(
   const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.38, 2.34, 0.1), metalMat);
   doorFrame.position.set(0, 1.17, D / 2 - 0.04);
   root.add(doorFrame);
+  registerObjectCollider(colliders, doorFrame, { id: 'konbini_door', kind: 'door', label: 'Storefront Door' });
   const frontDoor = new THREE.Mesh(
     new THREE.PlaneGeometry(2.2, 2.24),
     new THREE.MeshStandardMaterial({ color: 0x162230, roughness: 0.12, metalness: 0.45 }),
@@ -449,9 +476,9 @@ export function buildKonbiniRebuild(
   regScreen.position.set(-2.9, 1.08, 0.2);
   regScreen.castShadow = true;
   root.add(regScreen);
-  addBoxCollider(colliders, -2.9, 0.4, 1.05, 3.7);
+  registerObjectCollider(colliders, counter, { id: 'konbini_counter', label: 'Checkout Counter' });
 
-  // Refrigerated beverage cooler wall with aluminum glass door dividers
+  // Refrigerated beverage cooler wall with aluminum glass door dividers + open front chilled shelf ledge
   const cooler = new THREE.Mesh(
     new THREE.BoxGeometry(5.6, 2.15, 0.75),
     new THREE.MeshStandardMaterial({
@@ -466,6 +493,11 @@ export function buildKonbiniRebuild(
   cooler.position.set(0.6, 1.075, -3.15);
   cooler.castShadow = true;
   root.add(cooler);
+  const chilledLedge = new THREE.Mesh(new THREE.BoxGeometry(5.55, 0.04, 0.28), metalMat);
+  chilledLedge.position.set(0.6, 0.89, -2.72);
+  chilledLedge.castShadow = true;
+  chilledLedge.receiveShadow = true;
+  root.add(chilledLedge);
   const coolerShadow = addContactShadow(root, tex, 5.9, 1.1, 0.012, 0.44);
   coolerShadow.position.set(0.6, 0.012, -3.15);
   for (let mx = -1.6; mx <= 2.8; mx += 1.1) {
@@ -473,7 +505,7 @@ export function buildKonbiniRebuild(
     mullion.position.set(mx, 1.08, -2.76);
     root.add(mullion);
   }
-  addBoxCollider(colliders, 0.6, -3.15, 5.7, 0.95);
+  registerSubPartColliders(colliders, [cooler, chilledLedge], { id: 'konbini_cooler', label: 'Cooler Wall' });
 
   // Central multi-tier grocery gondola shelf (steel frame + 3 decks)
   const shelfFrame = new THREE.Mesh(new THREE.BoxGeometry(3.8, 1.45, 0.12), metalMat);
@@ -486,7 +518,8 @@ export function buildKonbiniRebuild(
     roughnessMap: tex.paintedMetal.roughnessMap,
     roughness: 0.52,
   });
-  [0.24, 0.68, 1.12, 1.45].forEach((sy) => {
+  let bottomDeck: THREE.Mesh | null = null;
+  [0.24, 0.68, 1.12, 1.45].forEach((sy, idx) => {
     const deck = new THREE.Mesh(
       new THREE.BoxGeometry(3.8, 0.045, 0.85),
       deckMat,
@@ -495,10 +528,11 @@ export function buildKonbiniRebuild(
     deck.castShadow = true;
     deck.receiveShadow = true;
     root.add(deck);
+    if (idx === 0) bottomDeck = deck;
   });
   const shelfShadow = addContactShadow(root, tex, 4.1, 1.25, 0.012, 0.46);
   shelfShadow.position.set(1.2, 0.012, -0.3);
-  addBoxCollider(colliders, 1.2, -0.3, 3.9, 0.95);
+  registerObjectCollider(colliders, bottomDeck!, { id: 'konbini_gondola', label: 'Grocery Shelf' });
 
   // Freezer chest along East wall with metal rim
   const freezer = new THREE.Mesh(
@@ -519,9 +553,9 @@ export function buildKonbiniRebuild(
   const fRim = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.04, 2.84), metalMat);
   fRim.position.set(3.85, 0.93, 0.4);
   root.add(fRim);
-  addBoxCollider(colliders, 3.85, 0.4, 1.05, 2.9);
+  registerObjectCollider(colliders, freezer, { id: 'konbini_freezer', label: 'Freezer Chest' });
 
-  // Pickups (exact interactable coords preserved!)
+  // Pickups seated flush on shelf surfaces (zero floating or intersection!)
   const milk = new THREE.Group();
   milk.add(
     new THREE.Mesh(
@@ -536,7 +570,7 @@ export function buildKonbiniRebuild(
   const cap = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.06, 0.145), new THREE.MeshStandardMaterial({ color: 0x2c6db8, roughness: 0.4 }));
   cap.position.y = 0.12;
   milk.add(cap);
-  milk.position.set(-0.6, 1.05, -2.68);
+  milk.position.set(-0.6, 1.05, -2.72);
   root.add(milk);
   refs.milkProp = milk;
 
@@ -553,7 +587,7 @@ export function buildKonbiniRebuild(
       }),
     ),
   );
-  bread.position.set(0.35, 1.54, -0.3);
+  bread.position.set(0.35, 1.553, -0.3);
   root.add(bread);
   refs.breadProp = bread;
 
@@ -568,7 +602,7 @@ export function buildKonbiniRebuild(
       }),
     ),
   );
-  rice.position.set(1.9, 1.62, -0.3);
+  rice.position.set(1.9, 1.643, -0.3);
   root.add(rice);
   refs.riceProp = rice;
 
@@ -583,7 +617,7 @@ export function buildKonbiniRebuild(
       }),
     ),
   );
-  frozen.position.set(3.85, 0.97, 0.4);
+  frozen.position.set(3.85, 0.985, 0.4);
   root.add(frozen);
   refs.frozenProp = frozen;
 
@@ -614,7 +648,7 @@ export function buildKonbiniRebuild(
     sceneId: 'konbini',
     root,
     colliders,
-    bounds: { minX: -4.0, maxX: 4.0, minZ: -3.2, maxZ: 3.35 },
+    bounds: { minX: -4.4, maxX: 4.4, minZ: -3.6, maxZ: 3.6 },
     surface: 'tile',
     updateMood: () => {},
     flickerLights: [],
@@ -631,7 +665,7 @@ export function buildOldWingRebuild(
 ): BuiltWorld {
   const root = new THREE.Group();
   root.name = 'old_wing_courtyard';
-  const colliders: Aabb2D[] = [];
+  const colliders: WorldCollider[] = [];
   const refs: BuiltWorld['refs'] = {};
 
   const groundMat = pbrLib
@@ -670,11 +704,12 @@ export function buildOldWingRebuild(
   canopy.position.set(0, 3.35, -6.4);
   canopy.castShadow = true;
   root.add(canopy);
-  [-2.8, 2.8].forEach((px) => {
+  [-2.8, 2.8].forEach((px, idx) => {
     const col = new THREE.Mesh(new THREE.BoxGeometry(0.45, 3.35, 0.45), concMat);
     col.position.set(px, 1.675, -5.2);
     col.castShadow = true;
     root.add(col);
+    registerObjectCollider(colliders, col, { id: `oldwing_canopy_col_${idx}`, label: 'Canopy Pillar' });
     const colShadow = addContactShadow(root, tex, 0.85, 0.85, 0.015, 0.48);
     colShadow.position.set(px, 0.015, -5.2);
   });
@@ -700,13 +735,29 @@ export function buildOldWingRebuild(
     }
   }
   addInstancedGroup(root, winProto, owWinTransforms);
-  addBoxCollider(colliders, 0, -9.8, 22, 6.2);
+  registerObjectCollider(colliders, main, { id: 'oldwing_building', label: 'Old Wing Building' });
+
+  // Visible concrete/steel courtyard perimeter fence so player never hits an invisible edge
+  const addFence = (cx: number, cz: number, w: number, d: number, id: string) => {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(w, 1.15, d), concMat);
+    curb.position.set(cx, 0.575, cz);
+    curb.castShadow = true;
+    curb.receiveShadow = true;
+    root.add(curb);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, 0.06, d + 0.04), metalMat);
+    rail.position.set(cx, 1.38, cz);
+    root.add(rail);
+    registerObjectCollider(colliders, curb, { id, label: 'Courtyard Fence' });
+  };
+  addFence(-10.5, -0.5, 0.24, 14.2, 'oldwing_fence_w');
+  addFence(10.5, -0.5, 0.24, 14.2, 'oldwing_fence_e');
+  addFence(0, 6.5, 21.2, 0.24, 'oldwing_fence_s');
 
   // Layered overgrown trees flanking entrance
   [
     { x: -6.2, z: -4.8, s: 2.2 },
     { x: 6.4, z: -4.4, s: 5.1 },
-  ].forEach((t) => {
+  ].forEach((t, idx) => {
     const g = new THREE.Group();
     const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.24, 3.2, 8), barkMat);
     tr.position.y = 1.6;
@@ -731,6 +782,7 @@ export function buildOldWingRebuild(
     addContactShadow(g, tex, 2.5, 2.5, 0.015, 0.46);
     g.position.set(t.x, 0, t.z);
     root.add(g);
+    registerObjectCollider(colliders, g, { id: `oldwing_tree_${idx}`, padding: 0.06, label: 'Courtyard Tree' });
   });
 
   // Dim dusk entrance bulb (no shadow so rim directional light is the sole shadow caster)
@@ -744,13 +796,15 @@ export function buildOldWingRebuild(
   kenji.position.set(-1.35, 0, -2.5);
   kenji.rotation.y = 0.28;
   root.add(kenji);
+  refs.oldwingKenji = kenji;
+  registerObjectCollider(colliders, kenji, { id: 'oldwing_kenji', kind: 'npc', label: 'Kenji' });
   const aoi = buildCharacter('aoi');
   addContactShadow(aoi, tex, 0.85, 0.85, 0.015, 0.5);
   aoi.position.set(1.25, 0, -2.6);
   aoi.rotation.y = -0.35;
   root.add(aoi);
-  addBoxCollider(colliders, -1.35, -2.5, 0.5, 0.5);
-  addBoxCollider(colliders, 1.25, -2.6, 0.5, 0.5);
+  refs.oldwingAoi = aoi;
+  registerObjectCollider(colliders, aoi, { id: 'oldwing_aoi', kind: 'npc', label: 'Aoi' });
 
   const hemi = new THREE.HemisphereLight(0x46587b, 0x1c1a17, 0.18);
   root.add(hemi);
@@ -769,7 +823,7 @@ export function buildOldWingRebuild(
     sceneId: 'oldwing',
     root,
     colliders,
-    bounds: { minX: -10.5, maxX: 10.5, minZ: -6.2, maxZ: 6.5 },
+    bounds: { minX: -10.5, maxX: 10.5, minZ: -7.5, maxZ: 6.5 },
     surface: 'concrete',
     updateMood: () => {},
     flickerLights: [],
@@ -786,7 +840,7 @@ export function buildBasementRebuild(
 ): BuiltWorld {
   const root = new THREE.Group();
   root.name = 'old_wing_basement';
-  const colliders: Aabb2D[] = [];
+  const colliders: WorldCollider[] = [];
   const flickerLights: THREE.PointLight[] = [];
   const refs: BuiltWorld['refs'] = {};
 
@@ -824,21 +878,25 @@ export function buildBasementRebuild(
   north.position.set(0, H / 2, -D / 2);
   north.receiveShadow = true;
   root.add(north);
+  registerObjectCollider(colliders, north, { id: 'base_wall_n', paddingZ: 0.02, label: 'North Wall' });
   const south = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(W, H), 3.4, 1.3), concMat);
   south.position.set(0, H / 2, D / 2);
   south.rotation.y = Math.PI;
   south.receiveShadow = true;
   root.add(south);
+  registerObjectCollider(colliders, south, { id: 'base_wall_s', paddingZ: 0.02, label: 'South Wall' });
   const west = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(D, H), 6.4, 1.3), concMat);
   west.position.set(-W / 2, H / 2, 0);
   west.rotation.y = Math.PI / 2;
   west.receiveShadow = true;
   root.add(west);
+  registerObjectCollider(colliders, west, { id: 'base_wall_w', paddingX: 0.02, label: 'West Wall' });
   const east = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(D, H), 6.4, 1.3), concMat);
   east.position.set(W / 2, H / 2, 0);
   east.rotation.y = -Math.PI / 2;
   east.receiveShadow = true;
   root.add(east);
+  registerObjectCollider(colliders, east, { id: 'base_wall_e', paddingX: 0.02, label: 'East Wall' });
   addEdgeGrimeStrip(root, tex, W, 0.48, 0, 0, -D / 2 + 0.015, 0, 0.54);
   addEdgeGrimeStrip(root, tex, W, 0.48, 0, 0, D / 2 - 0.015, Math.PI, 0.54);
   addEdgeGrimeStrip(root, tex, D, 0.48, -W / 2 + 0.015, 0, 0, Math.PI / 2, 0.54);
@@ -859,9 +917,9 @@ export function buildBasementRebuild(
   [-2.6, 2.6].forEach((px) => {
     [-4.8, 0.2, 5.2].forEach((pz) => {
       pilTransforms.push({ x: px, y: 0, z: pz });
-      addBoxCollider(colliders, px, pz, 0.65, 0.65);
     });
   });
+  registerInstancedColliders(colliders, pillarProto, pilTransforms, { id: 'base_pillar', label: 'Pillar' });
   addInstancedGroup(root, pillarProto, pilTransforms);
 
   // Overhead rusted water pipes with joint flange collars
@@ -914,14 +972,16 @@ export function buildBasementRebuild(
     [-3.7, 2.4],
     [3.7, -1.5],
   ];
-  addInstancedGroup(root, rackProto, rackPos.map(([sx, sz]) => ({ x: sx, y: 0, z: sz })));
-  rackPos.forEach(([sx, sz]) => {
-    addBoxCollider(colliders, sx, sz, 0.85, 2.25);
+  const rackTransforms = rackPos.map(([sx, sz]) => ({ x: sx, y: 0, z: sz }));
+  registerInstancedColliders(colliders, rackProto, rackTransforms, { id: 'base_rack', label: 'Storage Rack' });
+  addInstancedGroup(root, rackProto, rackTransforms);
+  rackPos.forEach(([sx, sz], idx) => {
     const fx = sx > 0 ? sx - 0.62 : sx + 0.62;
     const floorCrate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.42, 0.52), boxMat);
     floorCrate.position.set(fx, 0.21, sz);
     floorCrate.castShadow = true;
     root.add(floorCrate);
+    registerObjectCollider(colliders, floorCrate, { id: `base_crate_${idx}`, label: 'Floor Crate' });
     const fcShadow = addContactShadow(root, tex, 0.78, 0.78, 0.014, 0.46);
     fcShadow.position.set(fx, 0.014, sz);
   });
@@ -944,7 +1004,7 @@ export function buildBasementRebuild(
   root.add(workbench);
   const wbShadow = addContactShadow(root, tex, 2.65, 1.35, 0.014, 0.5);
   wbShadow.position.set(0, 0.014, -6.95);
-  addBoxCollider(colliders, 0, -6.95, 2.3, 1.0);
+  registerObjectCollider(colliders, workbench, { id: 'base_workbench', label: 'Workbench' });
 
   const pack = buildBackpack(0x3a3228, tex);
   pack.position.set(-0.48, 0.84, -6.95);
@@ -981,6 +1041,7 @@ export function buildBasementRebuild(
   );
   exitDoor.position.set(0, 1.06, 8.12);
   root.add(exitDoor);
+  registerObjectCollider(colliders, exitFrame, { id: 'base_exit_door', kind: 'door', label: 'Basement Exit Door' });
 
   // Two dim caged bulbs (non-shadow PointLights so the player's flashlight is the sole 1024 shadow caster)
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffd292 });
@@ -1013,6 +1074,11 @@ export function buildBasementRebuild(
   shadow.visible = false;
   root.add(shadow);
   refs.basementShadow = shadow;
+  registerObjectCollider(colliders, shadow, {
+    id: 'base_shadow',
+    kind: 'npc',
+    label: 'Basement Shadow',
+  });
 
   const hemi = new THREE.HemisphereLight(0x1f2836, 0x0e0f10, 0.07);
   root.add(hemi);
@@ -1021,7 +1087,7 @@ export function buildBasementRebuild(
     sceneId: 'basement',
     root,
     colliders,
-    bounds: { minX: -3.9, maxX: 3.9, minZ: -7.5, maxZ: 7.75 },
+    bounds: { minX: -4.3, maxX: 4.3, minZ: -8.2, maxZ: 8.2 },
     surface: 'concrete',
     updateMood: () => {},
     flickerLights,

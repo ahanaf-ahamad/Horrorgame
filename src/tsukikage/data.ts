@@ -2,145 +2,372 @@ import type { DialogueLine, NoteDocument, SceneId, StoryStage } from './types';
 
 export const SCENE_LABELS: Record<SceneId, string> = {
   apartment: 'Unit 204 · Apartment',
-  street: 'Suginami Suburb · Tokyo',
+  street: 'Suginami Suburb',
   classroom: 'Old Wing · Room 2B',
   konbini: 'Aoba Mart · 24H',
   oldwing: 'College Courtyard · Old Wing',
-  basement: 'Old Wing · Basement Storage',
+  basement: 'Old Wing · Basement',
+  forest: 'Cedar Forest Road',
+  kurokawa_f1: 'Kurokawa House · Ground Floor',
+  kurokawa_f2: 'Kurokawa House · Second Floor',
 };
 
 export const STAGE_LABELS: Record<StoryStage, string> = {
-  d1_morning: 'Day 01 · Morning',
-  d1_walk_school: 'Day 01 · Walk to College',
-  n1_club: 'Night 01 · Ghost Research Club',
-  n1_walk_store: 'Night 01 · Late-Night Store',
-  n1_konbini: 'Night 01 · Aoba Mart',
-  n1_walk_home: 'Night 01 · Walk Home',
-  n1_apartment: 'Night 01 · Apartment',
-  d2_morning: 'Day 02 · Morning',
-  d2_oldwing: 'Day 02 · Old Wing Gate',
-  d2_basement: 'Day 02 · School Basement',
-  d2_complete: 'Part I · Complete',
+  ch01_morning: '1. Morning',
+  ch02_college: '2. College',
+  ch03_club: '3. Club Night',
+  ch04_konbini: '4. Aoba Mart',
+  ch05_home: '5. Home',
+  ch06_second_day: '6. Second Day',
+  ch07_basement: '7. Old Wing Basement',
+  ch08_forest: '8. Forest Road',
+  ch09_house: '9. Kurokawa House',
+  ch10_upstairs: '10. The Second Floor',
+  ch11_escape: '11. Escape',
+  ending: 'Dawn',
 };
 
 export const PROLOGUE_LINES: string[] = [
-  'October 14. Suburban Tokyo.',
-  'My name is Ren Takashi. I live alone in a small concrete apartment on the quiet edge of town.',
-  'To break the dull routine of college, I joined the Ghost Research Club with two friends.',
-  'We promised it was only urban legends, dusty newspapers, and cheap coffee after class.',
-  'I should have paid closer attention to what the locals refused to say about the house by the forest.',
+  'October 14. Suginami.',
+  'Ren Takashi wakes up in unit 204 to rain on the balcony glass.',
+  'After class, his club is pulling the 1998 archive on the white house up Cedar Road.',
+  'Everyone in the ward knows the house has had no power for twenty years—and nobody calls a name near its porch after dark.',
 ];
 
 export const SKIP_TO_CLUB_LINES: string[] = [
-  'Morning lectures dragged on beneath the pale hum of the classroom lights.',
-  'After the final bell, everyone went home—except me, Kenji Sato, and Aoi Morita.',
-  'Aoi pulled old 1998 clippings from the archive drawer. Nobody noticed the sky turn black outside.',
-  '10:00 PM. Old Wing, Room 2B.',
+  'Dusk settled early behind the brick classrooms.',
+  'Aoi stayed late with an archive box from 1998.',
+  '22:00 · Room 2B.',
 ];
 
 export const NIGHT_ONE_END_LINES: string[] = [
-  'Night 01 — Complete.',
-  'Rain tapped softly against the balcony glass.',
-  'Somewhere down the exterior stairwell, wood creaked twice—slowly, as if someone were pausing outside door 204.',
-  'By morning, the hallway was completely empty.',
+  'Rain tapped steadily against the balcony pane.',
+  'Down in the concrete stairwell, wet footsteps paused outside unit 204.',
+  'By seven in the morning, the landing was dry.',
+];
+
+export const SKIP_TO_SECOND_DAY_CLUB: string[] = [
+  'Ren walked into campus under flat gray cloud.',
+  'Nobody mentioned last night until he reached Room 2B.',
 ];
 
 export const SKIP_TO_OLDWING_LINES: string[] = [
-  'Day 02.',
-  'I barely slept. Every lecture sounded like it was coming from behind a closed door.',
-  'When evening settled over campus, Kenji and Aoi called me behind the decaying Old Wing.',
-  '19:45. College Courtyard.',
+  'Dusk returned quickly after last lecture.',
+  'Kenji texted from behind the decaying Old Wing.',
+  '19:45 · Courtyard Gate.',
 ];
 
-export const PART_ONE_END_LINES: string[] = [
-  'End of Part I — Before the Forest.',
-  'Ren climbed out of the basement with the spare backpack and two heavy-duty torches.',
-  'His palms were cold. He did not tell Kenji or Aoi what stood behind the far concrete pillar.',
-  'To be continued — Part II: The Kurokawa Residence.',
+export const SKIP_TO_FOREST_LINES: string[] = [
+  'Beyond the college back gate, the asphalt thinned to damp gravel.',
+  'Aoi checked her watch once and switched on her pocket torch.',
+  'Cedar Forest Road.',
 ];
+
+export const ENDING_TRUE_DAWN: string[] = [
+  'Cold dawn broke over the cedar tops as the three of them reached the asphalt road.',
+  'Back at the iron gate, the white house stood dark and silent—its porch door hanging crooked on rusted hinges.',
+  'Ren kept quiet until the first train bell rang across Suginami. Aoi checked his wrist, then handed him a dry coat.',
+  'Whatever waited behind the pillars never learned his name.',
+];
+
+export const ENDING_BURNED_TABLET: string[] = [
+  'Ash still clung to Ren’s fingers when he stumbled onto Cedar Road at first light.',
+  'Aoi and Kenji ran up to him by the guardrail, breathing hard and waving down the hill.',
+  'Aoi stopped a step short and frowned. "Wait—who let you out through the gate? Were you with us in Room 2B?"',
+  'Ren opened his mouth to answer, then saw neither of them knew what to call him.',
+];
+
+export const ENDING_LOOP_204: string[] = [
+  'Morning light filters cleanly through the balcony curtain of unit 204.',
+  'Toast cools on the low table. The mirror hangs straight.',
+  'Down the corridor outside another apartment door, soft knuckles rap twice against steel.',
+  'Through the closed wood, Ren’s own voice asks politely: "Aoi? Did I leave my umbrella inside?"',
+];
+
+export const NEIGHBOUR_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'Mrs. Hayashi (203)',
+    text: 'Morning, Ren. You missed the rain surge around four.',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: 'Slept right through it. Heading out early?',
+  },
+  {
+    speaker: 'Mrs. Hayashi (203)',
+    text: 'Just dropping milk. Listen—if somebody knocks asking for you late tonight, check the chain first. Half the stairwell echo sounds just like someone we know.',
+  },
+];
+
+export const MISSING_POSTER_DOC: NoteDocument = {
+  id: 'missing_poster_1998',
+  title: 'Faded Community Notice',
+  subtitle: 'Weather-bleached paper tacked to the corner pole',
+  body: [
+    'Sun and rain have washed the child’s face almost white. Only the bold kanji header still holds ink.',
+    'MISSING — OCTOBER 14, 1998: Haruto Kurokawa (Age 7). Last seen playing near the cedar bend above Suginami.',
+    'Bottom corner, written later in ballpoint: "Do not answer after sunset."',
+  ],
+  stamp: 'Posted Oct 1998 · Faded',
+};
+
+export const COLLEGE_MEET_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'Kenji Sato',
+    text: 'There he is! Thought you slept through fourth period again, Ren.',
+  },
+  {
+    speaker: 'Aoi Morita',
+    text: 'Leave him alone, Kenji. Wait—hold still a second. Look at that smudge on your cheek—mirror fog?',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: 'Just tired. Are those the 1998 papers you mentioned yesterday?',
+  },
+  {
+    speaker: 'Aoi Morita',
+    text: 'Suginami Local Archive. Keep them dry—I brought spare batteries and my crescent clip keeps sliding out.',
+  },
+  {
+    speaker: 'Kenji Sato',
+    text: 'Haha, relax! Tell him the good part, Aoi—about the balcony light nobody pays electric bills for.',
+  },
+  {
+    speaker: 'Aoi Morita',
+    text: 'Read the clipping first. Stick around until evening if you both still want to walk up Cedar Road tomorrow.',
+  },
+];
+
+export const CLIPPINGS_1998_DOC: NoteDocument = {
+  id: 'clippings_1998',
+  title: '1998 Newspaper Clippings',
+  subtitle: 'Suginami Ward Archive · Kept by Aoi Morita',
+  body: [
+    'OCTOBER 22, 1998 — Search teams called off upper-ridge sweeps for seven-year-old Haruto Kurokawa after ten days of rain.',
+    'NOVEMBER 1998 MARGIN NOTE (Aoi): Neighbors heard Sayo Kurokawa standing on her second-floor porch every night, calling Haruto’s name into the forest until winter.',
+    'JANUARY 1999: Sayo vanished quietly. Furniture left intact. Locals call the entity behind it Yobime—the Calling Woman.',
+  ],
+  stamp: 'Aoi’s Archive Tab #04',
+};
 
 export const CLUB_MEETING_DIALOGUE: DialogueLine[] = [
   {
     speaker: 'Kenji Sato',
-    text: 'Look at the board, Ren. Everybody else cleared out hours ago. No professors, no security rounds until midnight.',
-  },
-  {
-    speaker: 'Aoi Morita',
-    text: 'The clipping is from October 1998. The Kurokawa family lived in that white Meiji-style house right beside the forest road.',
-  },
-  {
-    speaker: 'Kenji Sato',
-    text: 'Three nights of flickering balcony lights, then the whole house went silent. Police closed it off and called it a gas leak.',
-  },
-  {
-    speaker: 'Aoi Morita',
-    text: 'The neighbors disagree. They say if you stand below the arched porch after midnight, footsteps start copying yours on the second floor.',
+    text: 'Alright, building is empty. Security doesn’t lock the Old Wing until midnight.',
   },
   {
     speaker: 'Ren Takashi',
-    text: 'And we are seriously planning to walk up there tomorrow night?',
+    text: 'Wait—we’re really going up to the Kurokawa house tomorrow night?',
   },
   {
     speaker: 'Kenji Sato',
-    text: 'Day 02, 11:30 PM sharp. We meet at the Old Wing gate first, grab the spare torches and pack, and head to the forest edge.',
+    text: 'Why, losing your nerve already? Look, we go in with two torches, take three photos, and grab ramen after. Easy.',
   },
   {
     speaker: 'Aoi Morita',
-    text: 'One rule, Ren. If we go inside tomorrow—and you hear someone call your name from behind—do not look back.',
+    text: 'Listen to me once without joking, Kenji. Both of you.',
+  },
+  {
+    speaker: 'Aoi Morita',
+    text: 'When we’re out after dark—if someone calls your name from behind you—do not answer, and do not look back.',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: '...Sure. Got it.',
   },
   {
     speaker: 'Kenji Sato',
-    text: 'Go get some sleep. Grab food on the way home before everything locks up.',
+    text: 'Okay, rule noted. Head home, Ren—grab something hot from Aoba Mart before they dim the aisles.',
   },
 ];
+
+export const KONBINI_CLERK_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'Night Clerk',
+    text: 'Two hot teas and the bentō—that comes to ¥1,140.',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: 'Oh—I only grabbed one tea.',
+  },
+  {
+    speaker: 'Night Clerk',
+    text: 'Sorry, rang the extra one for your friend standing just outside the glass. Should I bag them separately?',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: '...Nobody came with me. Thanks, keep the receipt.',
+  },
+];
+
+export const DOOR_KNOCK_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'Voice Outside (Aoi?)',
+    text: 'Ren? Sorry—I know it’s past eleven. Did I leave my clear umbrella inside your doorway?',
+    choices: [
+      { id: 'answer', label: 'Answer: "Hang on, I’ll check the stand."' },
+      { id: 'silent', label: 'Stay silent and step back from the door' },
+    ],
+  },
+];
+
+export const SECOND_DAY_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'Ren Takashi',
+    text: 'Hey, Aoi—about last night. You didn’t actually come up to unit 204 around eleven, right?',
+  },
+  {
+    speaker: 'Aoi Morita',
+    text: 'Me? No—I went straight home after club and left my phone charging. Why?',
+  },
+  {
+    speaker: 'Kenji Sato',
+    text: 'Hold on, look at this print from Aoi’s camera roll first. Every shot from yesterday came out razor-sharp except you, Ren.',
+  },
+  {
+    speaker: 'Aoi Morita',
+    text: 'Wait... your face is blurred right across the eyes in all three frames.',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: 'Probably motion blur. Look at it closer, then let’s grab the gear from the Old Wing before dusk.',
+  },
+];
+
+export const CLASS_PHOTO_DOC: NoteDocument = {
+  id: 'class_photo_blur',
+  title: 'Club Camera Print',
+  subtitle: 'Shot yesterday evening outside Room 2B',
+  body: [
+    'Kenji is grinning with a peace sign. Aoi stands beside the chalkboard holding her silver crescent hairpin in place on her right side, a small white band-aid visible along her left wrist.',
+    'Beside them, Ren’s shoulders and jacket are crisp—but his face blurs sideways like wet ink.',
+  ],
+  stamp: 'Printed 08:15 AM',
+};
 
 export const RUMOR_MONOLOGUE: DialogueLine[] = [
   {
     speaker: 'Ren Takashi',
-    text: 'People around this suburb never talk about the Kurokawa house at night...',
+    text: 'Nobody walked out past the automatic doors. Just empty bicycles under the streetlight.',
   },
   {
     speaker: 'Ren Takashi',
-    text: 'Even the delivery drivers cut the engine early and coast past the fence. They say the upstairs window still glows with no power meter connected.',
-  },
-  {
-    speaker: 'Ren Takashi',
-    text: 'Probably just teenagers messing around with flashlights. Still... this alley feels much longer after ten.',
+    text: 'Back alley feels longer every night past ten.',
   },
 ];
 
 export const OLDWING_DIALOGUE: DialogueLine[] = [
   {
     speaker: 'Kenji Sato',
-    text: 'Good, you made it. Aoi is double-checking the map from the 1998 survey.',
+    text: 'Nice, right on dusk. Cedar Road starts just behind the far maintenance gate.',
   },
   {
     speaker: 'Aoi Morita',
-    text: 'The side road behind the utility poles still leads straight to the Kurokawa driveway. No streetlamps past the curve.',
+    text: 'Keep my spare pocket light. We left the big torches and expedition pack downstairs in the basement storage.',
   },
   {
     speaker: 'Kenji Sato',
-    text: 'We forgot the spare expedition backpack and two heavy-duty torches downstairs in the Old Wing basement.',
+    text: 'Grab them real quick, Ren—Aoi and I are staying right outside by the courtyard fence.',
+  },
+];
+
+export const KENJI_OUTSIDE_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'Kenji Sato',
+    text: 'Hey—you look pale. Took you a minute down there.',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: 'Kenji... didn’t you walk into the stairwell and call my name from by the lockers?',
   },
   {
     speaker: 'Kenji Sato',
-    text: 'Door is unlocked right behind us. Grab the torches and the pack, Ren—we will keep watch by the gate.',
+    text: 'What? I never took a step inside. Aoi and I were standing right here at the fence the whole time.',
   },
   {
     speaker: 'Aoi Morita',
-    text: 'Stay near the lights. The breaker in that basement trips on its own.',
+    text: 'Remember what I said last night. Keep your light forward—we leave for the forest road now.',
   },
+];
+
+export const FOREST_ROAD_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'Aoi Morita',
+    text: 'Watch the gravel. Past this bend, the utility poles stop completely.',
+  },
+  {
+    speaker: 'Kenji Sato',
+    text: '...Wait. Did anyone else just hear a second set of shoes step right after Ren stopped?',
+  },
+  {
+    speaker: 'Aoi Morita',
+    text: 'Do not turn around. The white porch is right ahead through the cedars.',
+  },
+];
+
+export const HOUSE_ARRIVAL_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'Kenji Sato',
+    text: 'The front door slammed by itself—Wait, where did Aoi go?! She was right behind us!',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: 'The lock jammed from inside. Check the stairs—no light upstairs until the breaker trips back on.',
+  },
+  {
+    speaker: 'Kenji Sato',
+    text: 'I’ll hold the foyer door and watch the hall. Search the ground-floor rooms—be careful.',
+  },
+];
+
+export const TWO_AOIS_INSPECT_LEFT: DialogueLine[] = [
+  {
+    speaker: 'Aoi (Left Room)',
+    text: 'Ren! Thank god—get me out of here! Wait... what are you staring at? Hurry up and say you know me!',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: '(Her silver crescent hairpin is clipped on the left... and her wrists are completely bare. Something feels off.)',
+  },
+];
+
+export const TWO_AOIS_INSPECT_RIGHT: DialogueLine[] = [
+  {
+    speaker: 'Aoi (Right Room)',
+    text: 'Ren—keep your voice down. Don’t answer her if she calls from the hall.',
+  },
+  {
+    speaker: 'Ren Takashi',
+    text: '(Her silver crescent hairpin sits on the right side, and there is a small band-aid on her left wrist—just like the club photo.)',
+  },
+];
+
+export const TWO_AOIS_CHOOSE_DIALOGUE: DialogueLine[] = [
+  {
+    speaker: 'Both Voices',
+    text: 'Ren—which door are you opening?',
+    choices: [
+      { id: 'right', label: 'Unlock Right Door (silver pin on right, wrist band-aid)' },
+      { id: 'left', label: 'Unlock Left Door' },
+    ],
+  },
+];
+
+export const CHASE_VOICE_LINES: { speaker: string; text: string }[] = [
+  { speaker: 'Voice in the Hall', text: 'Ren... come back to the stairs, I dropped my notebook!' },
+  { speaker: 'Aoi’s Voice?', text: 'Ren—did I leave my umbrella at your door?' },
+  { speaker: 'Clerk’s Voice?', text: 'Just outside the glass... for your friend.' },
+  { speaker: 'Haruto’s Voice?', text: 'Mom? Why didn’t you answer me?' },
 ];
 
 export const DOOR_NOTE_DOC: NoteDocument = {
   id: 'door_note',
   title: 'Folded Damp Slip',
-  subtitle: 'Found just inside the front door',
+  subtitle: 'Found just inside door 204',
   body: [
-    'Thin gray paper, softened along the bottom edge as if someone slid it from the wet stairwell corridor.',
-    'There is no name and no club stamp—only two lines written in dark pencil:',
-    '"The door on the second floor stays open after ten."',
-    '"Do not forget tomorrow."',
+    'Thin gray paper soaked along the bottom edge from the wet landing.',
+    'Written in shaky pencil:',
+    '"Do not forget tomorrow. The door on the second floor stays open."',
   ],
   stamp: 'No signature',
 };
@@ -150,17 +377,40 @@ export const PHONE_MESSAGE_DOC: NoteDocument = {
   title: 'Club Group Chat',
   subtitle: 'Received 06:48 AM',
   body: [
-    'Kenji (06:41): Meeting tonight at the Old Wing courtyard after dusk. Pack light.',
+    'Kenji (06:41): Meeting at Old Wing courtyard after class.',
     'Aoi (06:44): Ren, did you leave your umbrella outside my hallway?',
-    'Aoi (06:45): Never mind. Checked again—nothing was there.',
-    'Ren: I was asleep by midnight. See you both at the gate.',
+    'Aoi (06:45): Wait—never mind. Nothing was there when I opened the chain.',
   ],
   stamp: 'Unread until morning',
 };
 
+export const SAYO_DIARY_DOC: NoteDocument = {
+  id: 'sayo_diary',
+  title: 'Sayo Kurokawa’s Diary',
+  subtitle: 'Left open beside the charred altar tray',
+  body: [
+    'Oct 18, 1998 — Four nights since Haruto vanished past the cedars. If I stop calling his name, he will forget the porch.',
+    'Nov 02, 1998 — Something answered in his voice past midnight. Cold rain poured off its coat when I slid the latch.',
+    'Nov 09, 1998 — It wears every voice it steals. It cannot take anyone until it owns their name—and it gets the name when you answer it.',
+    'Final Page — I carved every taken name into cedar tablets. Burn the name tablet in the upstairs altar brazier before dawn if you spoke back.',
+  ],
+  stamp: 'Kurokawa Family Record · 1998',
+};
+
+export const BREAKER_NOTE_DOC: NoteDocument = {
+  id: 'breaker_note',
+  title: 'Sayo’s Utility Tag',
+  subtitle: 'Taped inside the study drawer',
+  body: [
+    'Upstairs lighting trips unless flipped in sequence:',
+    'I. Porch  →  II. Parlor  →  III. Upper Landing.',
+  ],
+  stamp: 'Maintenance Slip',
+};
+
 export const LOADING_HINTS: string[] = [
   'The white house by the forest has not had an electric meter since 1998.',
-  'Fluorescent ballasts hum louder once the rest of the building empties.',
-  'Always lock the deadbolt before shutting off the hallway lamp.',
-  'Suburban backstreets carry footsteps farther after midnight.',
+  'If someone calls your name from behind after sunset, keep walking.',
+  'Wait for quiet footsteps—some echoes answer half a beat late.',
+  'Check small details carefully before opening a familiar door.',
 ];

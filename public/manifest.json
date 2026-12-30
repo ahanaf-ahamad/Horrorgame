@@ -1,10 +1,10 @@
 {
-  "name": "Tsukikage (月影) — After the Bell",
-  "short_name": "Tsukikage",
-  "description": "First-person Japanese psychological horror story set in a quiet Tokyo suburb.",
+  "name": "Kōji-chō no Heya (工事町の部屋)",
+  "short_name": "Kōji-chō",
+  "description": "The building isn't empty. The night shift just never left. By Ketsuke Game Studio.",
   "start_url": "/",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#06070a",
-  "theme_color": "#06070a"
+  "background_color": "#000000",
+  "theme_color": "#000000"
 }

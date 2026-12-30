@@ -1,6 +1,12 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {
+  registerInstancedColliders,
+  registerObjectCollider,
+  registerSubPartColliders,
+  type WorldCollider,
+} from '../colliders';
+import {
   addContactShadow,
   addEdgeGrimeStrip,
   buildAcUnit,
@@ -19,22 +25,6 @@ import { addInstancedGroup } from '../meshBatch';
 import type { TsukikageTextures } from '../textures';
 import type { TimeMood } from '../types';
 import type { BuiltWorld } from '../worlds';
-
-interface Aabb2D {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-function addBoxCollider(colliders: Aabb2D[], cx: number, cz: number, w: number, d: number): void {
-  colliders.push({
-    minX: cx - w / 2,
-    maxX: cx + w / 2,
-    minZ: cz - d / 2,
-    maxZ: cz + d / 2,
-  });
-}
 
 function withUv1<T extends THREE.BufferGeometry>(geo: T, sx = 1, sy = 1): T {
   const uv = geo.getAttribute('uv');
@@ -214,7 +204,7 @@ export function buildStreetRebuild(
 ): BuiltWorld {
   const root = new THREE.Group();
   root.name = 'suginami_suburb_street_rebuild';
-  const colliders: Aabb2D[] = [];
+  const colliders: WorldCollider[] = [];
   const flickerLights: THREE.PointLight[] = [];
   const refs: BuiltWorld['refs'] = {};
 
@@ -446,24 +436,30 @@ export function buildStreetRebuild(
   const mailboxShadow = addContactShadow(danchiGroup, tex, 1.45, 0.65, 0.015, 0.44);
   mailboxShadow.position.set(-2.3, 0.015, 26.45);
   root.add(danchiGroup);
-  addBoxCollider(colliders, 0, 28.4, 19, 5.6);
+  registerSubPartColliders(colliders, [danchiBody, stairBlock, mailbox, hydrant], {
+    id: 'street_danchi',
+    label: 'Danchi Apartment',
+  });
 
   // Kei van + orange traffic cones in front of Danchi
   const van = buildKeiVan(tex);
   van.rotation.y = Math.PI / 2;
   van.position.set(-4.2, 0, 23.2);
   root.add(van);
-  addBoxCollider(colliders, -4.2, 23.2, 3.6, 1.8);
+  registerObjectCollider(colliders, van, { id: 'street_van', label: 'Kei Van' });
 
-  addInstancedGroup(
-    root,
-    buildTrafficCone(tex),
-    [
-      { x: 2.6, y: 0, z: 22.8 },
-      { x: 3.4, y: 0, z: 21.8 },
-      { x: 4.4, y: 0, z: 22.4 },
-    ],
-  );
+  const coneProto = buildTrafficCone(tex);
+  const coneTransforms = [
+    { x: 2.6, y: 0, z: 22.8 },
+    { x: 3.4, y: 0, z: 21.8 },
+    { x: 4.4, y: 0, z: 22.4 },
+  ];
+  registerInstancedColliders(colliders, coneProto, coneTransforms, {
+    id: 'street_cone',
+    clipY: [0.05, 1.72],
+    label: 'Traffic Cone',
+  });
+  addInstancedGroup(root, coneProto, coneTransforms);
 
   // --- BACKSTREET HOUSES (pitched kawara gable roofs, open picket balconies, meters & street clutter) ---
   const acTransforms: { x: number; y: number; z: number; ry: number }[] = [];
@@ -615,7 +611,7 @@ export function buildStreetRebuild(
 
     hg.position.set(x, 0, z);
     root.add(hg);
-    addBoxCollider(colliders, x, z, w + 0.3, d + 0.3);
+    registerObjectCollider(colliders, hg, { id: `street_house_${x}_${z}`, label: 'House' });
   };
 
   // West side backstreet houses (including hero rusted corrugated steel house!)
@@ -628,14 +624,48 @@ export function buildStreetRebuild(
   buildHouse(7.8, 10.6, 5.2, 6.0, 5.8, stuccoMat, false, false);
   buildHouse(7.8, 2.4, 5.6, 6.2, 5.8, stuccoMat, false, false);
 
-  addInstancedGroup(root, buildAcUnit(tex), acTransforms);
+  const acProto = buildAcUnit(tex);
+  registerInstancedColliders(colliders, acProto, acTransforms, {
+    id: 'street_ac',
+    label: 'AC Condenser',
+  });
+  addInstancedGroup(root, acProto, acTransforms);
+
+  // Visible concrete block perimeter walls (burokku-bei) closing side-lot gaps & alley boundaries
+  const addBoundaryWall = (cx: number, cz: number, w: number, d: number, id: string) => {
+    const h = 1.48;
+    const wall = new THREE.Mesh(
+      withUv1(new THREE.BoxGeometry(w, h, d), Math.max(1, w / 1.8), Math.max(1, d / 1.8)),
+      concreteMat,
+    );
+    wall.position.set(cx, h / 2, cz);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    root.add(wall);
+    const coping = new THREE.Mesh(
+      new RoundedBoxGeometry(w + 0.06, 0.08, d + 0.06, 1, 0.012),
+      darkMetalMat,
+    );
+    coping.position.set(cx, h + 0.04, cz);
+    root.add(coping);
+    registerObjectCollider(colliders, wall, { id, label: 'Concrete Boundary Wall' });
+  };
+  // West lot fence closing between west houses & forest road edge
+  addBoundaryWall(-6.6, 1.8, 0.24, 49.6, 'street_wall_west');
+  // East lot fence closing gaps between east residential houses
+  addBoundaryWall(5.65, 16.0, 0.24, 21.4, 'street_wall_east_res');
+  // East Shotengai / Konbini courtyard boundaries (leaves x: 5.0..18.6, z: -10.1..-5.1 walkable)
+  addBoundaryWall(7.5, -11.8, 0.24, 3.8, 'street_wall_alley_nw');
+  addBoundaryWall(8.8, -10.15, 2.8, 0.24, 'street_wall_alley_n');
+  addBoundaryWall(15.7, -5.0, 6.2, 0.24, 'street_wall_alley_s');
+  addBoundaryWall(18.8, -7.6, 0.24, 5.4, 'street_wall_alley_e');
 
   // Glowing Japanese Vending Machine (faked ground light pool + shared flicker streetlamp light)
   const vending = buildVendingMachine(tex);
   vending.rotation.y = -Math.PI / 2;
   vending.position.set(4.65, 0.12, 6.8);
   root.add(vending);
-  addBoxCollider(colliders, 4.65, 6.8, 1.0, 1.25);
+  registerObjectCollider(colliders, vending, { id: 'street_vending', label: 'Vending Machine' });
 
   const fakePoolMats: { mat: THREE.MeshBasicMaterial; maxOp: number }[] = [];
   const addLightPool = (x: number, z: number, radius: number, hex: number, maxOp: number) => {
@@ -664,10 +694,12 @@ export function buildStreetRebuild(
   bike1.position.set(-4.65, 0.12, 13.5);
   bike1.rotation.y = 0.08;
   root.add(bike1);
+  registerObjectCollider(colliders, bike1, { id: 'street_bike_w', label: 'Bicycle' });
   const bike2 = buildBicycle(0x364a56, tex);
   bike2.position.set(4.65, 0.12, 13.2);
   bike2.rotation.y = Math.PI - 0.1;
   root.add(bike2);
+  registerObjectCollider(colliders, bike2, { id: 'street_bike_e', label: 'Bicycle' });
 
   // Green No Parking sign
   const npPole = new THREE.Mesh(
@@ -676,6 +708,7 @@ export function buildStreetRebuild(
   );
   npPole.position.set(-3.45, 1.5, 5.4);
   root.add(npPole);
+  registerObjectCollider(colliders, npPole, { id: 'street_np_pole', padding: 0.06, label: 'No Parking Pole' });
   const npShadow = addContactShadow(root, tex, 0.44, 0.44, 0.126, 0.44);
   npShadow.position.set(-3.45, 0.126, 5.4);
   const npSign = new THREE.Mesh(
@@ -697,11 +730,14 @@ export function buildStreetRebuild(
   const polePegGeo = new THREE.BoxGeometry(0.14, 0.025, 0.025);
   const poleInsGeo = new THREE.CylinderGeometry(0.032, 0.042, 0.14, 8);
   const poleInsMat = new THREE.MeshStandardMaterial({ color: 0xb0aea8, roughness: 0.25, metalness: 0.1 });
-  addInstancedGroup(
-    root,
-    makeDetailedUtilityPoleBase(concreteMat, darkMetalMat, polePegGeo, poleInsGeo, poleInsMat),
-    poleCoords.map(([px, pz]) => ({ x: px, y: 0, z: pz })),
-  );
+  const poleProto = makeDetailedUtilityPoleBase(concreteMat, darkMetalMat, polePegGeo, poleInsGeo, poleInsMat);
+  const poleTransforms = poleCoords.map(([px, pz]) => ({ x: px, y: 0, z: pz }));
+  registerInstancedColliders(colliders, poleProto, poleTransforms, {
+    id: 'street_pole',
+    padding: 0.04,
+    label: 'Utility Pole',
+  });
+  addInstancedGroup(root, poleProto, poleTransforms);
   poleCoords.forEach(([px, pz]) => {
     const sy = pz >= -4 ? 0.126 : 0.015;
     const ps = addContactShadow(root, tex, 0.72, 0.72, sy, 0.44);
@@ -743,10 +779,12 @@ export function buildStreetRebuild(
   const sig1 = buildSignalPole(tex);
   sig1.position.set(-4.35, 0.12, -4.4);
   root.add(sig1);
+  registerObjectCollider(colliders, sig1, { id: 'street_sig_1', padding: 0.04, label: 'Signal Pole' });
   const sig2 = buildSignalPole(tex);
   sig2.rotation.y = Math.PI;
   sig2.position.set(4.35, 0.12, -9.8);
   root.add(sig2);
+  registerObjectCollider(colliders, sig2, { id: 'street_sig_2', padding: 0.04, label: 'Signal Pole' });
 
   // Streetlamps along backstreet & intersection: 1 real flickering PointLight + fake ground light pools for the rest
   const lampConfigs: [number, number, number, boolean][] = [
@@ -756,13 +794,14 @@ export function buildStreetRebuild(
     [8.2, -5.2, Math.PI / 2, false],
   ];
   const streetLamps: { bulb: THREE.Mesh; light?: THREE.PointLight }[] = [];
-  lampConfigs.forEach(([lx, lz, rot, flk]) => {
+  lampConfigs.forEach(([lx, lz, rot, flk], idx) => {
     const l = buildStreetLamp(flk, flk ? 0xdde8ff : 0xffdaa0, tex);
     const ly = lz >= -4 ? 0.12 : 0;
     l.group.position.set(lx, ly, lz);
     l.group.rotation.y = rot;
     l.bulb.userData.noMerge = true;
     root.add(l.group);
+    registerObjectCollider(colliders, l.group, { id: `street_lamp_${idx}`, padding: 0.04, label: 'Streetlamp' });
     streetLamps.push({ bulb: l.bulb, light: l.light });
     if (flk && l.light) {
       flickerLights.push(l.light);
@@ -907,8 +946,11 @@ export function buildStreetRebuild(
   konbiniGroup.add(pharmSign);
 
   root.add(konbiniGroup);
-  addBoxCollider(colliders, 14.5, -13.2, 8.8, 6.4);
-  addBoxCollider(colliders, 9.8, -2.5, 5.7, 5.4);
+  registerSubPartColliders(
+    colliders,
+    [kWall, iceChest, trashBin, shutterShop, shopCrate],
+    { id: 'street_shotengai', label: 'Shotengai Storefront' },
+  );
 
   // --- WEST FOREST EDGE: DISTANT KUROKAWA RESIDENCE (pitched gable roof, zero cones) ---
   const mansion = new THREE.Group();
@@ -978,6 +1020,7 @@ export function buildStreetRebuild(
   }
   const pineProto = makeLayeredPine(1.7, barkMat, needleMats);
   addContactShadow(pineProto, tex, 2.4, 2.4, 0.015, 0.42);
+  registerInstancedColliders(colliders, pineProto, pineTransforms, { id: 'street_pine', label: 'Pine Tree' });
   addInstancedGroup(root, pineProto, pineTransforms);
   const bushMat = new THREE.MeshStandardMaterial({ color: 0x223620, roughness: 0.94, flatShading: true });
   [-5.2, -5.2, 6.2].forEach((bx, i) => {
@@ -985,6 +1028,7 @@ export function buildStreetRebuild(
     const planter = new THREE.Mesh(new RoundedBoxGeometry(1.75, 0.16, 1.45, 1, 0.02), concreteMat);
     planter.position.set(bx, 0.08, bz);
     root.add(planter);
+    registerObjectCollider(colliders, planter, { id: `street_planter_${i}`, clipY: [0.04, 1.72], label: 'Planter' });
     [
       [0, 0.42, 0, 0.64],
       [-0.38, 0.36, 0.22, 0.48],
@@ -1016,24 +1060,30 @@ export function buildStreetRebuild(
   canopy.position.set(0, 3.2, -23.9);
   canopy.castShadow = true;
   root.add(canopy);
+  const gatePillars: THREE.Mesh[] = [];
   [-2.6, 2.6].forEach((px) => {
     const pil = new THREE.Mesh(new RoundedBoxGeometry(0.38, 3.2, 0.38, 1, 0.02), concreteMat);
     pil.position.set(px, 1.6, -23.0);
     root.add(pil);
+    gatePillars.push(pil);
     const cap = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.12, 0.46, 1, 0.02), darkMetalMat);
     cap.position.set(px, 3.26, -23.0);
     root.add(cap);
     const pilShadow = addContactShadow(root, tex, 0.72, 0.72, 0.015, 0.44);
     pilShadow.position.set(px, 0.015, -23.0);
   });
+  registerSubPartColliders(colliders, gatePillars, { id: 'street_gate_pillar', label: 'Gate Pillar' });
+  const gateFences: THREE.Mesh[] = [];
   [-5.2, 5.2].forEach((fx) => {
     const gateFence = new THREE.Mesh(new RoundedBoxGeometry(4.4, 1.05, 0.24, 1, 0.02), concreteMat);
     gateFence.position.set(fx, 0.525, -23.0);
     root.add(gateFence);
+    gateFences.push(gateFence);
     const gateTopRail = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.06, 0.06), darkMetalMat);
     gateTopRail.position.set(fx, 1.38, -23.0);
     root.add(gateTopRail);
   });
+  registerSubPartColliders(colliders, gateFences, { id: 'street_gate_fence', label: 'School Gate Fence' });
   const sDoor = new THREE.Mesh(
     new THREE.PlaneGeometry(2.6, 2.4),
     new THREE.MeshStandardMaterial({
@@ -1065,7 +1115,32 @@ export function buildStreetRebuild(
       root.add(sw);
     }
   }
-  addBoxCollider(colliders, 0, -27.2, 22, 6.2);
+  registerObjectCollider(colliders, schoolBody, { id: 'street_school_body', label: 'College Building' });
+
+  // Faded 1998 missing-child poster tacked to south-west utility pole [-3.7, 19.5]
+  const posterMat = new THREE.MeshStandardMaterial({
+    color: 0xd6d3cb,
+    roughness: 0.94,
+  });
+  const streetPoster = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.38), posterMat);
+  streetPoster.position.set(-3.53, 1.45, 19.5);
+  streetPoster.rotation.y = Math.PI / 2;
+  streetPoster.userData.noMerge = true;
+  root.add(streetPoster);
+  refs.streetPoster = streetPoster;
+
+  // Mrs. Hayashi (Unit 203 neighbour) waiting near the Danchi entrance on Ch.1 morning
+  const streetNeighbour = buildCharacter('aoi');
+  addContactShadow(streetNeighbour, tex, 0.85, 0.85, 0.012, 0.48);
+  streetNeighbour.position.set(1.55, 0, 22.8);
+  streetNeighbour.rotation.y = -Math.PI * 0.65;
+  root.add(streetNeighbour);
+  refs.streetNeighbour = streetNeighbour;
+  registerObjectCollider(colliders, streetNeighbour, {
+    id: 'street_neighbour',
+    kind: 'npc',
+    label: 'Mrs. Hayashi',
+  });
 
   // Brief spooky silhouette standing near the rusted house on Night 01 walk home
   const alleyShadow = buildCharacter('shadow');
@@ -1075,6 +1150,11 @@ export function buildStreetRebuild(
   alleyShadow.visible = false;
   root.add(alleyShadow);
   refs.alleyShadow = alleyShadow;
+  registerObjectCollider(colliders, alleyShadow, {
+    id: 'street_alley_shadow',
+    kind: 'npc',
+    label: 'Alley Shadow',
+  });
 
   // Multi-cluster street trees flanking street crossing (shared leaf materials)
   const leafMats = [0x2a3f28, 0x344c30, 0x233522].map(
@@ -1084,10 +1164,12 @@ export function buildStreetRebuild(
   addContactShadow(st1, tex, 2.3, 2.3, 0.015, 0.44);
   st1.position.set(-5.8, 0, -14.2);
   root.add(st1);
+  registerObjectCollider(colliders, st1, { id: 'street_tree_w', padding: 0.06, label: 'Street Tree W' });
   const st2 = makeStreetTree(3.4, barkMat, leafMats);
   addContactShadow(st2, tex, 2.3, 2.3, 0.015, 0.44);
   st2.position.set(5.8, 0, -15.6);
   root.add(st2);
+  registerObjectCollider(colliders, st2, { id: 'street_tree_e', padding: 0.06, label: 'Street Tree E' });
 
   // --- Lighting Rig (1024px single shadow-casting sun/moon + <=4 dynamic lights) ---
   const hemi = new THREE.HemisphereLight(0x8fa4b8, 0x2a2723, 0.28);
@@ -1163,7 +1245,7 @@ export function buildStreetRebuild(
     sceneId: 'street',
     root,
     colliders,
-    bounds: { minX: -5.4, maxX: 18.5, minZ: -25.0, maxZ: 24.5 },
+    bounds: { minX: -7.5, maxX: 18.8, minZ: -25.1, maxZ: 26.6 },
     surface: 'asphalt',
     updateMood,
     flickerLights,

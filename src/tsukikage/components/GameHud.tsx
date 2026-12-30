@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ClipboardList, Flashlight, Pause, Volume2, VolumeX } from 'lucide-react';
 import type { GameSnapshot, NoteDocument } from '../types';
 
@@ -38,6 +38,29 @@ export function GameplayHud({
   const [joyKnob, setJoyKnob] = useState({ x: 0, y: 0 });
   const joyActiveId = useRef<number | null>(null);
   const sprintTouchId = useRef<number | null>(null);
+  const torchTouchId = useRef<number | null>(null);
+  const interactTouchId = useRef<number | null>(null);
+  const promptTouchId = useRef<number | null>(null);
+  const taskTouchId = useRef<number | null>(null);
+  const muteTouchId = useRef<number | null>(null);
+  const pauseTouchId = useRef<number | null>(null);
+  const lastTouchTapRef = useRef<number>(0);
+
+  const resetAllTouchControls = useCallback(() => {
+    joyActiveId.current = null;
+    lookTouchRef.current = null;
+    sprintTouchId.current = null;
+    torchTouchId.current = null;
+    interactTouchId.current = null;
+    promptTouchId.current = null;
+    taskTouchId.current = null;
+    muteTouchId.current = null;
+    pauseTouchId.current = null;
+    setJoyKnob({ x: 0, y: 0 });
+    setSprintHeld(false);
+    onMoveJoy(0, 0);
+    onSprint(false);
+  }, [onMoveJoy, onSprint]);
 
   // Minimal HUD: reveal objective briefly on change, then fade after 4.2s
   useEffect(() => {
@@ -52,15 +75,28 @@ export function GameplayHud({
   // Ensure sprint & joystick reset whenever HUD becomes blocked (dialogue/note)
   const isBlocked = snap.dialogueQueue.length > 0 || Boolean(snap.activeNote);
   useEffect(() => {
-    if (!isBlocked) return;
-    joyActiveId.current = null;
-    lookTouchRef.current = null;
-    sprintTouchId.current = null;
-    setJoyKnob({ x: 0, y: 0 });
-    setSprintHeld(false);
-    onMoveJoy(0, 0);
-    onSprint(false);
-  }, [isBlocked, onMoveJoy, onSprint]);
+    if (isBlocked) {
+      resetAllTouchControls();
+    }
+  }, [isBlocked, resetAllTouchControls]);
+
+  // Clear stuck controls on blur, tab switch, app background, resize, rotation, or unmount
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.hidden) resetAllTouchControls();
+    };
+    window.addEventListener('blur', resetAllTouchControls);
+    window.addEventListener('orientationchange', resetAllTouchControls);
+    window.addEventListener('resize', resetAllTouchControls);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('blur', resetAllTouchControls);
+      window.removeEventListener('orientationchange', resetAllTouchControls);
+      window.removeEventListener('resize', resetAllTouchControls);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      resetAllTouchControls();
+    };
+  }, [resetAllTouchControls]);
 
   const updateJoy = (cx: number, cy: number) => {
     const el = joyRef.current;
@@ -101,13 +137,20 @@ export function GameplayHud({
   const handleJoyPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (joyActiveId.current !== e.pointerId) return;
     e.stopPropagation();
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
     joyActiveId.current = null;
     setJoyKnob({ x: 0, y: 0 });
     onMoveJoy(0, 0);
   };
 
   const handleLookDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!showTouch) {
+    if (!showTouch && e.pointerType === 'mouse') {
       onPointerLockRequest();
       return;
     }
@@ -131,6 +174,13 @@ export function GameplayHud({
 
   const handleLookUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (lookTouchRef.current?.id === e.pointerId) {
+      try {
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
       lookTouchRef.current = null;
     }
   };
@@ -151,9 +201,66 @@ export function GameplayHud({
   const handleSprintUp = (e: React.PointerEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     if (sprintTouchId.current !== e.pointerId) return;
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
     sprintTouchId.current = null;
     setSprintHeld(false);
     onSprint(false);
+  };
+
+  const bindFirstTapButton = (
+    idRef: React.MutableRefObject<number | null>,
+    action: () => void,
+    enabled = true,
+  ) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      if (!enabled || e.pointerType === 'mouse' || idRef.current !== null) return;
+      idRef.current = e.pointerId;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+    },
+    onPointerUp: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      if (idRef.current !== e.pointerId) return;
+      idRef.current = null;
+      try {
+        if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore
+      }
+      if (!enabled) return;
+      lastTouchTapRef.current = performance.now();
+      action();
+    },
+    onPointerCancel: (e: React.PointerEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      if (idRef.current === e.pointerId) idRef.current = null;
+    },
+    onLostPointerCapture: (e: React.PointerEvent<HTMLButtonElement>) => {
+      if (idRef.current === e.pointerId) idRef.current = null;
+    },
+    onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      if (!enabled) return;
+      if (performance.now() - lastTouchTapRef.current < 450) return;
+      action();
+    },
+  });
+
+  const toggleTasks = () => {
+    setTasksOpen((v) => !v);
+    setTaskVisible(true);
   };
 
   return (
@@ -172,21 +279,17 @@ export function GameplayHud({
         />
       )}
 
-      {/* Top HUD bar respecting device safe-areas */}
-      <div className="relative z-10 flex items-start justify-between pt-[max(0.6rem,env(safe-area-inset-top))] pr-[max(0.85rem,env(safe-area-inset-right))] pl-[max(0.85rem,env(safe-area-inset-left))]">
+      {/* Top HUD bar respecting device safe-areas (48dp touch targets) */}
+      <div className="relative z-10 flex items-start justify-between pt-[max(0.5rem,env(safe-area-inset-top))] pr-[max(0.85rem,env(safe-area-inset-right))] pl-[max(0.85rem,env(safe-area-inset-left))]">
         {/* Left fading objective + toggleable checklist */}
         <div className="pointer-events-auto flex max-w-[46vw] flex-col items-start">
           <button
             type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => {
-              setTasksOpen((v) => !v);
-              setTaskVisible(true);
-            }}
+            {...bindFirstTapButton(taskTouchId, toggleTasks)}
             aria-label="Toggle task objective"
-            className="flex min-h-[34px] items-center gap-2 rounded border border-[#ece8df]/14 bg-[#07090e]/60 px-2.5 py-1 text-left text-[11px] text-[#ece8df]/90 backdrop-blur-[2px] transition-colors hover:border-[#ece8df]/35"
+            className="flex min-h-[48px] min-w-[48px] touch-manipulation items-center gap-2 rounded border border-[#ece8df]/14 bg-[#07090e]/65 px-3 py-1.5 text-left text-xs text-[#ece8df]/90 backdrop-blur-[2px] transition-colors hover:border-[#ece8df]/35"
           >
-            <ClipboardList className="h-3.5 w-3.5 shrink-0 text-[#d95d4c]" />
+            <ClipboardList className="h-4 w-4 shrink-0 text-[#d95d4c]" />
             <span
               className={`max-w-[34vw] truncate font-medium tracking-wide transition-opacity duration-500 ${
                 taskVisible || tasksOpen ? 'opacity-100' : 'max-w-0 overflow-hidden opacity-0'
@@ -199,7 +302,8 @@ export function GameplayHud({
           {tasksOpen && snap.tasks.length > 0 && (
             <div
               onPointerDown={(e) => e.stopPropagation()}
-              className="mt-1.5 w-60 max-w-[68vw] rounded border border-[#ece8df]/16 bg-[#07090e]/90 px-3.5 py-2.5 text-[11px] shadow-lg"
+              onTouchStart={(e) => e.stopPropagation()}
+              className="mt-1.5 w-60 max-w-[68vw] rounded border border-[#ece8df]/16 bg-[#07090e]/92 px-3.5 py-2.5 text-[11px] shadow-lg"
             >
               <p className="mb-1.5 tracking-[0.16em] text-[#ece8df]/55 uppercase">
                 {snap.chapterLabel}
@@ -236,27 +340,25 @@ export function GameplayHud({
           </span>
         </div>
 
-        {/* Right clock + compact Mute / Pause */}
-        <div className="pointer-events-auto flex items-center gap-1.5">
-          <div className="mr-1 hidden rounded bg-[#07090e]/45 px-2 py-0.5 text-right md:block">
+        {/* Right clock + 48dp Mute / Pause */}
+        <div className="pointer-events-auto flex items-center gap-2">
+          <div className="mr-1 hidden rounded bg-[#07090e]/45 px-2 py-1 text-right md:block">
             <p className="font-mono text-xs text-[#f5f2eb] tabular-nums">{snap.clockText}</p>
             <p className="text-[10px] text-[#ece8df]/55">{snap.sceneLabel}</p>
           </div>
           <button
             type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onToggleMute}
+            {...bindFirstTapButton(muteTouchId, onToggleMute)}
             aria-label={muted ? 'Unmute' : 'Mute'}
-            className="flex h-9 w-9 items-center justify-center rounded border border-[#ece8df]/18 bg-[#090b10]/55 text-[#ece8df]/85 transition-colors hover:border-[#ece8df]/45"
+            className="flex h-12 w-12 touch-manipulation items-center justify-center rounded border border-[#ece8df]/20 bg-[#090b10]/65 text-[#ece8df]/90 transition-colors hover:border-[#ece8df]/45"
           >
             {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
           </button>
           <button
             type="button"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={onPause}
+            {...bindFirstTapButton(pauseTouchId, onPause)}
             aria-label="Pause"
-            className="flex h-9 w-9 items-center justify-center rounded border border-[#ece8df]/18 bg-[#090b10]/55 text-[#ece8df]/85 transition-colors hover:border-[#ece8df]/45"
+            className="flex h-12 w-12 touch-manipulation items-center justify-center rounded border border-[#ece8df]/20 bg-[#090b10]/65 text-[#ece8df]/90 transition-colors hover:border-[#ece8df]/45"
           >
             <Pause className="h-4 w-4" />
           </button>
@@ -276,13 +378,12 @@ export function GameplayHud({
         </div>
       )}
 
-      {/* Interact prompt */}
+      {/* Interact prompt (>= 48dp touch target) */}
       {!isBlocked && snap.prompt && (
         <button
           type="button"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={onInteract}
-          className="pointer-events-auto absolute top-[55%] left-1/2 z-10 flex min-h-[36px] -translate-x-1/2 items-center gap-2 rounded border border-[#ece8df]/26 bg-[#06080d]/85 px-3.5 py-1 text-xs text-[#f5f2eb] shadow-md hover:border-[#d95d4c]"
+          {...bindFirstTapButton(promptTouchId, onInteract)}
+          className="pointer-events-auto absolute top-[55%] left-1/2 z-10 flex min-h-[48px] -translate-x-1/2 touch-manipulation items-center gap-2 rounded border border-[#ece8df]/28 bg-[#06080d]/88 px-4 py-1.5 text-xs text-[#f5f2eb] shadow-md hover:border-[#d95d4c]"
         >
           <span className="font-mono text-[#ff9384]">
             {showTouch ? 'Tap' : snap.prompt.key}
@@ -293,7 +394,7 @@ export function GameplayHud({
 
       {/* Subtle transient notice on readable backing */}
       {snap.noticeText && (
-        <div className="pointer-events-none absolute top-[max(3.15rem,calc(env(safe-area-inset-top)+2.6rem))] left-1/2 z-10 -translate-x-1/2 rounded border border-[#ece8df]/16 bg-[#06080d]/86 px-3.5 py-1 text-[11px] text-[#ece8df]/95 shadow">
+        <div className="pointer-events-none absolute top-[max(3.6rem,calc(env(safe-area-inset-top)+3.25rem))] left-1/2 z-10 -translate-x-1/2 rounded border border-[#ece8df]/16 bg-[#06080d]/88 px-3.5 py-1 text-[11px] text-[#ece8df]/95 shadow">
           {snap.noticeText}
         </div>
       )}
@@ -310,11 +411,11 @@ export function GameplayHud({
         <div
           className={`pointer-events-none absolute left-1/2 z-10 -translate-x-1/2 text-center ${
             showTouch
-              ? 'bottom-[max(5.15rem,calc(env(safe-area-inset-bottom)+4.65rem))] w-[min(560px,calc(100vw-2rem))]'
+              ? 'bottom-[max(6.25rem,calc(env(safe-area-inset-bottom)+5.6rem))] w-[min(520px,calc(100vw-2.5rem))]'
               : 'bottom-8 w-[min(640px,86vw)]'
           }`}
         >
-          <div className="inline-block rounded-md border border-[#ece8df]/16 bg-[#05070b]/88 px-4 py-2 shadow-xl">
+          <div className="inline-block rounded-md border border-[#ece8df]/16 bg-[#05070b]/90 px-4 py-2 shadow-xl">
             <p className="text-[10px] font-semibold tracking-[0.2em] text-[#ff9384] uppercase">
               {snap.subtitle.speaker}
             </p>
@@ -325,7 +426,7 @@ export function GameplayHud({
         </div>
       )}
 
-      {/* Small, semi-transparent multi-touch controls respecting safe areas */}
+      {/* Semi-transparent 48dp+ multi-touch controls respecting safe areas */}
       {showTouch && !isBlocked && (
         <>
           <div
@@ -335,25 +436,27 @@ export function GameplayHud({
             onPointerUp={handleJoyPointerUp}
             onPointerCancel={handleJoyPointerUp}
             onLostPointerCapture={handleJoyPointerUp}
-            className="pointer-events-auto absolute bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-[max(0.95rem,env(safe-area-inset-left))] z-20 flex h-[84px] w-[84px] touch-none items-center justify-center rounded-full border border-[#ece8df]/22 bg-[#090b10]/32"
+            className="pointer-events-auto absolute bottom-[max(0.85rem,env(safe-area-inset-bottom))] left-[max(0.95rem,env(safe-area-inset-left))] z-20 flex h-[88px] w-[88px] touch-none items-center justify-center rounded-full border border-[#ece8df]/24 bg-[#090b10]/36"
           >
             <div
-              className="h-8 w-8 rounded-full border border-[#ece8df]/50 bg-[#ece8df]/22"
+              className="h-8 w-8 rounded-full border border-[#ece8df]/55 bg-[#ece8df]/24"
               style={{ transform: `translate(${joyKnob.x}px, ${joyKnob.y}px)` }}
             />
           </div>
 
-          <div className="pointer-events-auto absolute right-[max(0.95rem,env(safe-area-inset-right))] bottom-[max(0.85rem,env(safe-area-inset-bottom))] z-20 flex items-center gap-2">
+          <div
+            onPointerDown={(e) => e.stopPropagation()}
+            className="pointer-events-auto absolute right-[max(0.95rem,env(safe-area-inset-right))] bottom-[max(0.85rem,env(safe-area-inset-bottom))] z-20 flex items-center gap-2"
+          >
             {snap.hasFlashlight && (
               <button
                 type="button"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={onFlashlight}
+                {...bindFirstTapButton(torchTouchId, onFlashlight)}
                 aria-label="Toggle torch"
-                className={`flex h-10 w-10 items-center justify-center rounded-full border text-xs transition-colors ${
+                className={`flex h-12 w-12 touch-none items-center justify-center rounded-full border text-xs transition-colors ${
                   snap.flashlightOn
-                    ? 'border-[#d95d4c]/85 bg-[#d95d4c]/30 text-[#fff3e8]'
-                    : 'border-[#ece8df]/22 bg-[#090b10]/38 text-[#ece8df]/80'
+                    ? 'border-[#d95d4c]/85 bg-[#d95d4c]/32 text-[#fff3e8]'
+                    : 'border-[#ece8df]/24 bg-[#090b10]/42 text-[#ece8df]/85'
                 }`}
               >
                 <Flashlight className="h-4 w-4" />
@@ -365,20 +468,19 @@ export function GameplayHud({
               onPointerUp={handleSprintUp}
               onPointerCancel={handleSprintUp}
               onLostPointerCapture={handleSprintUp}
-              className={`flex h-10 min-w-[48px] touch-none items-center justify-center rounded-full border px-2.5 text-[11px] font-medium transition-colors ${
+              className={`flex h-12 min-w-[56px] touch-none items-center justify-center rounded-full border px-3 text-xs font-medium transition-colors ${
                 sprintHeld
-                  ? 'border-[#d95d4c]/85 bg-[#d95d4c]/30 text-white'
-                  : 'border-[#ece8df]/22 bg-[#090b10]/38 text-[#ece8df]/80'
+                  ? 'border-[#d95d4c]/85 bg-[#d95d4c]/34 text-white'
+                  : 'border-[#ece8df]/24 bg-[#090b10]/42 text-[#ece8df]/85'
               }`}
             >
               Run
             </button>
             <button
               type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={onInteract}
+              {...bindFirstTapButton(interactTouchId, onInteract, Boolean(snap.prompt))}
               disabled={!snap.prompt}
-              className="flex h-11 min-w-[66px] items-center justify-center rounded-full border border-[#d95d4c]/80 bg-[#d95d4c]/32 px-3 text-[11px] font-medium text-white disabled:border-[#ece8df]/16 disabled:bg-[#090b10]/32 disabled:text-[#ece8df]/38"
+              className="flex h-12 min-w-[84px] touch-none items-center justify-center rounded-full border border-[#d95d4c]/85 bg-[#d95d4c]/36 px-3.5 text-xs font-medium text-white disabled:border-[#ece8df]/18 disabled:bg-[#090b10]/36 disabled:text-[#ece8df]/40"
             >
               Interact
             </button>
@@ -394,19 +496,30 @@ export function DialogueOverlay({
   text,
   index,
   total,
+  choices,
   onNext,
+  onSelectChoice,
 }: {
   speaker: string;
   text: string;
   index: number;
   total: number;
+  choices?: { id: string; label: string }[];
   onNext: () => void;
+  onSelectChoice?: (choiceId: string) => void;
 }) {
+  const hasChoices = Boolean(choices && choices.length > 0);
   return (
-    <button
-      type="button"
-      onClick={onNext}
-      className="fixed inset-x-0 bottom-0 z-30 flex touch-none flex-col items-center bg-gradient-to-t from-[#040508]/96 via-[#040508]/88 to-transparent pt-10 pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] text-center focus-visible:outline-none"
+    <div
+      role={hasChoices ? 'dialog' : 'button'}
+      tabIndex={0}
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (!hasChoices) onNext();
+      }}
+      className="fixed inset-x-0 bottom-0 z-30 flex min-h-[130px] touch-manipulation flex-col items-center bg-gradient-to-t from-[#040508]/96 via-[#040508]/90 to-transparent pt-8 pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] text-center focus-visible:outline-none"
     >
       <span className="text-[11px] font-semibold tracking-[0.24em] text-[#ff9384] uppercase">
         {speaker}
@@ -414,16 +527,39 @@ export function DialogueOverlay({
       <p className="mt-1.5 max-w-2xl font-serif text-base leading-relaxed text-[#f5f2eb] sm:text-xl">
         {text}
       </p>
-      <span className="mt-3 font-mono text-[10px] tracking-[0.18em] text-[#ece8df]/55 uppercase tabular-nums sm:text-[11px]">
-        {index + 1} / {total} · Tap or Space
-      </span>
-    </button>
+      {hasChoices && choices ? (
+        <div className="mt-3.5 flex w-full max-w-xl flex-col gap-2 sm:flex-row sm:justify-center">
+          {choices.map((ch) => (
+            <button
+              key={ch.id}
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onSelectChoice?.(ch.id);
+              }}
+              className="min-h-[48px] flex-1 touch-manipulation rounded border border-[#ece8df]/28 bg-[#0e1118]/92 px-4 py-2 text-xs font-medium text-[#f5f2eb] transition-colors hover:border-[#d95d4c] hover:bg-[#1a161b] sm:text-sm"
+            >
+              {ch.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <span className="mt-3 font-mono text-[10px] tracking-[0.18em] text-[#ece8df]/55 uppercase tabular-nums sm:text-[11px]">
+          {index + 1} / {total} · Tap or Space
+        </span>
+      )}
+    </div>
   );
 }
 
 export function NoteViewer({ doc, onClose }: { doc: NoteDocument; onClose: () => void }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#040508]/84 px-4 py-3">
+    <div
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#040508]/84 px-4 py-3"
+    >
       <div className="tsuki-scroll-panel max-h-[calc(100dvh-24px)] w-full max-w-md border border-[#4f483d]/60 bg-[#dfd8c8] px-6 py-5 text-[#1e1b18] shadow-2xl">
         <p className="text-[10px] tracking-[0.2em] text-[#6d6252] uppercase">{doc.subtitle}</p>
         <h3 className="mt-1 font-serif text-xl font-semibold text-[#181512] sm:text-2xl">{doc.title}</h3>
@@ -437,8 +573,11 @@ export function NoteViewer({ doc, onClose }: { doc: NoteDocument; onClose: () =>
           <span className="text-xs text-[#6d6252]">{doc.stamp ?? ''}</span>
           <button
             type="button"
-            onClick={onClose}
-            className="min-h-[38px] bg-[#1c1916] px-5 text-xs font-medium text-[#f2eee6] hover:bg-[#332c25]"
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            className="min-h-[48px] touch-manipulation bg-[#1c1916] px-5 text-xs font-medium text-[#f2eee6] hover:bg-[#332c25]"
           >
             Put Away
           </button>

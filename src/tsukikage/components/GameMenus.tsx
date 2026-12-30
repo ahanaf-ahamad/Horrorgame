@@ -27,22 +27,26 @@ export function MainMenu({
   onHover,
 }: MainMenuProps) {
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between select-none">
+    <div
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      className="pointer-events-auto fixed inset-0 z-20 flex flex-col justify-between select-none"
+    >
       <div className="tsuki-menu-scrim pointer-events-none absolute inset-0" />
 
-      <div className="relative flex h-full w-full flex-col justify-between pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1.25rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1.5rem,env(safe-area-inset-left))] sm:px-12 sm:py-8">
+      <div className="relative flex h-full w-full flex-col justify-between pt-[max(0.45rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(0.45rem,env(safe-area-inset-bottom))] pl-[max(1.25rem,env(safe-area-inset-left))] sm:px-12 sm:py-8">
         {/* Top quiet line */}
-        <div className="flex items-center justify-between">
+        <div className="flex shrink-0 items-center justify-between">
           <span className="text-[11px] tracking-[0.24em] text-[#ece8df]/62 uppercase sm:text-xs">
-            Suginami Suburb · Part I
+            Suginami · Tokyo
           </span>
-          <div className="pointer-events-auto flex items-center gap-2">
+          <div className="flex items-center gap-2">
             {onFullscreen && (
               <button
                 type="button"
                 onClick={onFullscreen}
                 aria-label="Enter fullscreen"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#ece8df]/18 bg-[#0b0d12]/70 text-[#ece8df]/85 transition-colors hover:border-[#ece8df]/45 hover:text-white sm:h-10 sm:w-10"
+                className="flex h-12 w-12 touch-manipulation items-center justify-center rounded-full border border-[#ece8df]/18 bg-[#0b0d12]/70 text-[#ece8df]/85 transition-colors hover:border-[#ece8df]/45 hover:text-white"
               >
                 <Maximize2 className="h-4 w-4" />
               </button>
@@ -51,27 +55,29 @@ export function MainMenu({
               type="button"
               onClick={onToggleMute}
               aria-label={muted ? 'Unmute audio' : 'Mute audio'}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[#ece8df]/18 bg-[#0b0d12]/70 text-[#ece8df]/85 transition-colors hover:border-[#ece8df]/45 hover:text-white focus-visible:outline-2 focus-visible:outline-[#d95d4c] sm:h-10 sm:w-10"
+              className="flex h-12 w-12 touch-manipulation items-center justify-center rounded-full border border-[#ece8df]/18 bg-[#0b0d12]/70 text-[#ece8df]/85 transition-colors hover:border-[#ece8df]/45 hover:text-white focus-visible:outline-2 focus-visible:outline-[#d95d4c]"
             >
               {muted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
             </button>
           </div>
         </div>
 
-        {/* Left-anchored title & clean editorial action stack sized cleanly for mobile landscape */}
-        <div className="my-auto max-w-md py-1">
-          <p className="font-serif text-sm tracking-[0.42em] text-[#d95d4c] sm:text-lg">月影</p>
-          <h1
-            className="mt-0.5 font-serif text-4xl font-semibold tracking-[0.04em] text-[#f5f2eb] sm:text-5xl md:text-6xl"
-            style={{ textWrap: 'balance' }}
-          >
-            Tsukikage
-          </h1>
-          <p className="mt-1 text-xs tracking-[0.18em] text-[#ece8df]/70 uppercase sm:text-sm">
+        {/* Left-anchored title & clean editorial action stack with 48dp buttons */}
+        <div className="tsuki-scroll-panel my-auto max-h-full max-w-md py-0.5">
+          <div className="flex items-baseline gap-2.5 sm:block">
+            <p className="font-serif text-sm tracking-[0.36em] text-[#d95d4c] sm:text-lg">月影</p>
+            <h1
+              className="font-serif text-3xl font-semibold tracking-[0.04em] text-[#f5f2eb] sm:mt-0.5 sm:text-5xl md:text-6xl"
+              style={{ textWrap: 'balance' }}
+            >
+              Tsukikage
+            </h1>
+          </div>
+          <p className="text-[11px] tracking-[0.18em] text-[#ece8df]/70 uppercase sm:mt-1 sm:text-sm">
             After the Bell
           </p>
 
-          <nav className="pointer-events-auto mt-3.5 flex flex-col items-start gap-0.5 sm:mt-7 sm:gap-2">
+          <nav className="mt-1 flex flex-col items-start gap-0 sm:mt-6 sm:gap-1">
             <MenuButton label="New Game" primary onClick={onNewGame} onHover={onHover} />
             {hasAnySave && (
               <MenuButton label="Continue" onClick={onContinue} onHover={onHover} />
@@ -83,7 +89,7 @@ export function MainMenu({
         </div>
 
         {/* Quiet bottom metadata */}
-        <div className="flex items-center justify-between text-[11px] text-[#ece8df]/50 sm:text-xs">
+        <div className="hidden shrink-0 items-center justify-between text-[11px] text-[#ece8df]/50 sm:flex sm:text-xs">
           <span>First-Person Psychological Horror</span>
           <span>Landscape Fullscreen</span>
         </div>
@@ -108,7 +114,7 @@ function MenuButton({
       type="button"
       onMouseEnter={onHover}
       onClick={onClick}
-      className={`group flex min-h-[34px] items-center gap-3 pr-6 text-left whitespace-nowrap transition-all duration-150 focus-visible:outline-2 focus-visible:outline-[#d95d4c] sm:min-h-[42px] ${
+      className={`group flex min-h-[48px] touch-manipulation items-center gap-3 pr-6 text-left whitespace-nowrap transition-all duration-150 focus-visible:outline-2 focus-visible:outline-[#d95d4c] ${
         primary
           ? 'text-base font-medium text-[#f5f2eb] hover:text-[#ff8978] sm:text-lg'
           : 'text-sm font-normal text-[#ece8df]/74 hover:text-[#f5f2eb] sm:text-[15px]'
@@ -158,6 +164,8 @@ export function LoadingScreen({
       role="status"
       aria-live="polite"
       aria-label={`Loading ${pct}%`}
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
       className="fixed inset-0 z-30 flex flex-col justify-between overflow-hidden bg-[#050608] text-[#ece8df] select-none"
     >
       {/* Layered atmospheric backdrop */}
@@ -171,7 +179,7 @@ export function LoadingScreen({
         <div className="flex items-center gap-2 tracking-[0.2em] text-[#ece8df]/55 uppercase">
           <span>Suginami Suburb</span>
           <span aria-hidden="true">·</span>
-          <span>{chapterLabel || 'Part I'}</span>
+          <span>{chapterLabel || 'Tsukikage'}</span>
         </div>
         <div className="flex items-center gap-2 font-serif tracking-[0.22em] text-[#ece8df]/70">
           <span className="text-[#d95d4c]">月影</span>
@@ -281,8 +289,10 @@ export function BlackStoryScreen({
   return (
     <button
       type="button"
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
       onClick={onAdvance}
-      className="fixed inset-0 z-30 flex touch-none flex-col items-center justify-center bg-[#040508] pr-[max(1.5rem,env(safe-area-inset-right))] pl-[max(1.5rem,env(safe-area-inset-left))] text-center focus-visible:outline-none"
+      className="fixed inset-0 z-30 flex touch-manipulation flex-col items-center justify-center bg-[#040508] pr-[max(1.5rem,env(safe-area-inset-right))] pl-[max(1.5rem,env(safe-area-inset-left))] text-center focus-visible:outline-none"
     >
       {title && (
         <span className="mb-3 text-[11px] tracking-[0.28em] text-[#d95d4c] uppercase sm:mb-5 sm:text-xs">
@@ -319,15 +329,21 @@ export function PauseMenu({
   onMenu: () => void;
 }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#050609]/82 px-4 py-2">
-      <div className="tsuki-scroll-panel max-h-[calc(100dvh-16px)] w-full max-w-sm border border-[#ece8df]/16 bg-[#0c0e13] px-6 py-4 sm:px-8 sm:py-6">
+    <div
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-[#050609]/82 px-4 py-2"
+    >
+      <div className="tsuki-scroll-panel max-h-[calc(100dvh-16px)] w-full max-w-sm border border-[#ece8df]/16 bg-[#0c0e13] px-6 py-3 sm:px-8 sm:py-5">
         <p className="text-[11px] tracking-[0.22em] text-[#d95d4c] uppercase">{snap.chapterLabel}</p>
-        <h2 className="mt-0.5 font-serif text-2xl text-[#f5f2eb] sm:text-3xl">Paused</h2>
-        <p className="mt-0.5 text-xs text-[#ece8df]/55">
-          {snap.sceneLabel} · <span className="font-mono tabular-nums">{snap.clockText}</span>
-        </p>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="mt-0.5 font-serif text-xl text-[#f5f2eb] sm:text-3xl">Paused</h2>
+          <p className="text-xs text-[#ece8df]/55">
+            {snap.sceneLabel} · <span className="font-mono tabular-nums">{snap.clockText}</span>
+          </p>
+        </div>
 
-        <div className="mt-3.5 flex flex-col divide-y divide-[#ece8df]/10 border-t border-b border-[#ece8df]/10 sm:mt-5">
+        <div className="mt-2 flex flex-col divide-y divide-[#ece8df]/10 border-t border-b border-[#ece8df]/10 sm:mt-4">
           <PauseRow label="Resume" onClick={onResume} accent />
           <PauseRow label="Save Game" onClick={onSave} />
           <PauseRow label="Load Game" onClick={onLoad} />
@@ -352,7 +368,7 @@ function PauseRow({
     <button
       type="button"
       onClick={onClick}
-      className={`flex min-h-[38px] w-full items-center justify-between text-left text-sm transition-colors hover:text-white sm:min-h-[44px] ${
+      className={`flex min-h-[48px] w-full touch-manipulation items-center justify-between text-left text-sm transition-colors hover:text-white ${
         accent ? 'font-medium text-[#ff9384]' : 'text-[#ece8df]/82'
       }`}
     >
@@ -407,18 +423,22 @@ export function SettingsModal({
   onChange,
   onClose,
   onOpenMaterialDebug,
+  devColliderDebug,
+  onToggleDevColliderDebug,
 }: {
   settings: GameSettings;
   onChange: (next: GameSettings) => void;
   onClose: () => void;
   onOpenMaterialDebug?: () => void;
+  devColliderDebug?: boolean;
+  onToggleDevColliderDebug?: () => void;
 }) {
   const qualities: QualityMode[] = ['low', 'medium', 'high'];
   const touchModes: TouchMode[] = ['auto', 'on', 'off'];
   return (
     <ModalFrame title="Settings" onClose={onClose} wide>
-      <div className="grid grid-cols-1 gap-x-6 gap-y-3.5 text-sm sm:grid-cols-2">
-        <label className="block">
+      <div className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+        <label className="flex min-h-[48px] flex-col justify-center">
           <div className="mb-1.5 flex justify-between text-xs text-[#ece8df]/75">
             <span>Look Sensitivity</span>
             <span className="font-mono tabular-nums">{settings.sensitivity.toFixed(2)}</span>
@@ -434,7 +454,7 @@ export function SettingsModal({
           />
         </label>
 
-        <label className="block">
+        <label className="flex min-h-[48px] flex-col justify-center">
           <div className="mb-1.5 flex justify-between text-xs text-[#ece8df]/75">
             <span>Master Volume</span>
             <span className="font-mono tabular-nums">{Math.round(settings.volume * 100)}%</span>
@@ -450,7 +470,7 @@ export function SettingsModal({
           />
         </label>
 
-        <label className="block">
+        <label className="flex min-h-[48px] flex-col justify-center">
           <div className="mb-1.5 flex justify-between text-xs text-[#ece8df]/75">
             <span>Exposure / Brightness</span>
             <span className="font-mono tabular-nums">{settings.brightness.toFixed(2)}</span>
@@ -466,7 +486,7 @@ export function SettingsModal({
           />
         </label>
 
-        <label className="block">
+        <label className="flex min-h-[48px] flex-col justify-center">
           <div className="mb-1.5 flex justify-between text-xs text-[#ece8df]/75">
             <span>Field of View</span>
             <span className="font-mono tabular-nums">
@@ -496,7 +516,7 @@ export function SettingsModal({
                 key={q}
                 type="button"
                 onClick={() => onChange({ ...settings, quality: q })}
-                className={`min-h-[36px] border text-xs capitalize transition-colors ${
+                className={`min-h-[48px] touch-manipulation border text-xs capitalize transition-colors ${
                   settings.quality === q
                     ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
                     : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
@@ -516,7 +536,7 @@ export function SettingsModal({
                 key={m}
                 type="button"
                 onClick={() => onChange({ ...settings, touchMode: m })}
-                className={`min-h-[36px] border text-xs capitalize transition-colors ${
+                className={`min-h-[48px] touch-manipulation border text-xs capitalize transition-colors ${
                   settings.touchMode === m
                     ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
                     : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
@@ -532,7 +552,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={() => onChange({ ...settings, headBob: !settings.headBob })}
-            className={`min-h-[36px] border px-2 text-xs transition-colors ${
+            className={`min-h-[48px] touch-manipulation border px-2 text-xs transition-colors ${
               settings.headBob
                 ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
                 : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
@@ -543,7 +563,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={() => onChange({ ...settings, ps1Mode: !settings.ps1Mode })}
-            className={`min-h-[36px] border px-2 text-xs transition-colors ${
+            className={`min-h-[48px] touch-manipulation border px-2 text-xs transition-colors ${
               settings.ps1Mode
                 ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
                 : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
@@ -554,7 +574,7 @@ export function SettingsModal({
           <button
             type="button"
             onClick={() => onChange({ ...settings, scaleDebug: !settings.scaleDebug })}
-            className={`min-h-[36px] border px-2 text-xs transition-colors ${
+            className={`min-h-[48px] touch-manipulation border px-2 text-xs transition-colors ${
               settings.scaleDebug
                 ? 'border-[#d95d4c] bg-[#d95d4c]/18 text-[#f5f2eb]'
                 : 'border-[#ece8df]/15 text-[#ece8df]/65 hover:text-white'
@@ -568,9 +588,25 @@ export function SettingsModal({
           <button
             type="button"
             onClick={onOpenMaterialDebug}
-            className="min-h-[36px] w-full border border-[#ece8df]/22 bg-[#141820] px-3 text-xs font-medium tracking-wide text-[#ece8df]/90 transition-colors hover:border-[#d95d4c] hover:text-white sm:col-span-2"
+            className={`min-h-[48px] w-full touch-manipulation border border-[#ece8df]/22 bg-[#141820] px-3 text-xs font-medium tracking-wide text-[#ece8df]/90 transition-colors hover:border-[#d95d4c] hover:text-white ${
+              onToggleDevColliderDebug ? '' : 'sm:col-span-2'
+            }`}
           >
             Inspect PBR Materials Studio (M)
+          </button>
+        )}
+
+        {onToggleDevColliderDebug && (
+          <button
+            type="button"
+            onClick={onToggleDevColliderDebug}
+            className={`min-h-[48px] w-full touch-manipulation border px-3 text-xs font-medium tracking-wide transition-colors ${
+              devColliderDebug
+                ? 'border-[#3bf28a] bg-[#3bf28a]/16 text-[#f5f2eb]'
+                : 'border-[#ece8df]/22 bg-[#141820] text-[#ece8df]/90 hover:border-[#3bf28a] hover:text-white'
+            }`}
+          >
+            Dev Collider Wireframes (C): {devColliderDebug ? 'On' : 'Off'}
           </button>
         )}
       </div>
@@ -582,8 +618,8 @@ export function CreditsModal({ onClose }: { onClose: () => void }) {
   return (
     <ModalFrame title="Credits" onClose={onClose}>
       <div className="space-y-3 text-sm leading-relaxed text-[#ece8df]/75">
-        <p className="font-serif text-lg text-[#f5f2eb]">Tsukikage (月影) — After the Bell</p>
-        <p>Part I playable vertical slice featuring Ren Takashi, Kenji Sato, and Aoi Morita.</p>
+        <p className="font-serif text-lg text-[#f5f2eb]">Tsukikage (月影)</p>
+        <p>Continuous psychological horror story featuring Ren Takashi, Kenji Sato, and Aoi Morita.</p>
         <p className="text-xs text-[#ece8df]/55">
           All 3D geometry, paired PBR canvas textures, lighting rigs, and procedural audio are
           synthesized locally for smooth desktop and Android landscape play.
@@ -605,19 +641,23 @@ function ModalFrame({
   wide?: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#050609]/84 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] py-2.5">
+    <div
+      onPointerDown={(e) => e.stopPropagation()}
+      onTouchStart={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#050609]/84 py-2.5 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]"
+    >
       <div
         className={`tsuki-scroll-panel max-h-[calc(100dvh-20px)] w-full border border-[#ece8df]/16 bg-[#0c0e13] px-5 py-4 sm:px-7 sm:py-5 ${
           wide ? 'max-w-xl' : 'max-w-md'
         }`}
       >
-        <div className="mb-3.5 flex items-center justify-between border-b border-[#ece8df]/10 pb-2.5">
+        <div className="mb-3 flex items-center justify-between border-b border-[#ece8df]/10 pb-2">
           <h2 className="font-serif text-xl text-[#f5f2eb] sm:text-2xl">{title}</h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="flex h-9 w-9 items-center justify-center text-[#ece8df]/65 hover:text-white"
+            className="flex h-12 w-12 touch-manipulation items-center justify-center text-[#ece8df]/70 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>

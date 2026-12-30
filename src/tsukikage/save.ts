@@ -1,4 +1,4 @@
-import type { GameSettings, SaveData, SaveSlotSummary } from './types';
+import type { GameSettings, SaveData, SaveSlotSummary, SceneId, StoryFlags, StoryStage, TimeMood } from './types';
 import { SCENE_LABELS, STAGE_LABELS } from './data';
 
 const SETTINGS_KEY = 'tsukikage_settings_v1';
@@ -105,11 +105,122 @@ export function writeSaveSlot(slotIndex: number, data: SaveData): void {
   }
 }
 
+const VALID_MOODS = new Set<TimeMood>(['day', 'dusk', 'night', 'basement']);
+
+const LEGACY_STAGE_MAP: Record<string, StoryStage> = {
+  d1_morning: 'ch01_morning',
+  d1_walk_school: 'ch01_morning',
+  n1_club: 'ch03_club',
+  n1_walk_store: 'ch04_konbini',
+  n1_konbini: 'ch04_konbini',
+  n1_walk_home: 'ch05_home',
+  n1_apartment: 'ch05_home',
+  d2_morning: 'ch06_second_day',
+  d2_oldwing: 'ch07_basement',
+  d2_basement: 'ch07_basement',
+  d2_complete: 'ch08_forest',
+};
+
+function isFiniteNum(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
 export function readSaveSlot(slotIndex: number): SaveData | null {
+  if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= SLOT_COUNT) {
+    return null;
+  }
   try {
     const raw = localStorage.getItem(`${SLOT_PREFIX}${slotIndex}`);
     if (!raw) return null;
-    return JSON.parse(raw) as SaveData;
+    const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+
+    const rawStage = typeof parsed.stage === 'string' ? parsed.stage : '';
+    let migratedFromLegacy = false;
+    let stage: StoryStage | null = null;
+    if (rawStage in STAGE_LABELS) {
+      stage = rawStage as StoryStage;
+    } else if (rawStage in LEGACY_STAGE_MAP) {
+      stage = LEGACY_STAGE_MAP[rawStage];
+      migratedFromLegacy = true;
+    }
+    if (!stage) return null;
+
+    let scene: SceneId | null =
+      typeof parsed.scene === 'string' && parsed.scene in SCENE_LABELS
+        ? (parsed.scene as SceneId)
+        : null;
+    if (!scene) return null;
+
+    let mood: TimeMood =
+      typeof parsed.mood === 'string' && VALID_MOODS.has(parsed.mood as TimeMood)
+        ? (parsed.mood as TimeMood)
+        : 'night';
+
+    if (
+      !Array.isArray(parsed.playerPos) ||
+      parsed.playerPos.length !== 3 ||
+      !isFiniteNum(parsed.playerPos[0]) ||
+      !isFiniteNum(parsed.playerPos[1]) ||
+      !isFiniteNum(parsed.playerPos[2])
+    ) {
+      return null;
+    }
+    let playerPos: [number, number, number] = [
+      parsed.playerPos[0],
+      parsed.playerPos[1],
+      parsed.playerPos[2],
+    ];
+    let playerYaw = isFiniteNum(parsed.playerYaw) ? parsed.playerYaw : 0;
+    let playerPitch = isFiniteNum(parsed.playerPitch) ? parsed.playerPitch : 0;
+    const clockText = typeof parsed.clockText === 'string' && parsed.clockText ? parsed.clockText : '07:12';
+
+    const rawFlags =
+      parsed.flags && typeof parsed.flags === 'object' && !Array.isArray(parsed.flags)
+        ? (parsed.flags as Record<string, unknown>)
+        : {};
+
+    const flags: StoryFlags = { ...(rawFlags as StoryFlags) };
+
+    if (migratedFromLegacy) {
+      // Carry legacy item flags into continuous chapter flags seamlessly
+      if (rawFlags.gotMilk || rawFlags.gotRice || rawFlags.gotBread) flags.gotDrink = true;
+      if (rawFlags.gotFrozen) flags.gotMeal = true;
+      if (rawStage === 'n1_apartment' && rawFlags.readDoorNote) {
+        flags.resolvedDoorKnock = true;
+      }
+      if (rawStage === 'd2_complete') {
+        // Old dead-end saves continue cleanly into Chapter 8: Forest Road
+        stage = 'ch08_forest';
+        scene = 'forest';
+        mood = 'night';
+        playerPos = [0, 1.6, 22.0];
+        playerYaw = 0;
+        playerPitch = 0;
+        flags.talkedGate = true;
+        flags.gotBackpack = true;
+        flags.gotTorches = true;
+        flags.sawBasementShadow = true;
+        flags.talkedKenjiOutside = true;
+      }
+    }
+
+    return {
+      stage,
+      scene,
+      mood,
+      flags,
+      playerPos,
+      playerYaw,
+      playerPitch,
+      clockText,
+      flashlightOn: Boolean(parsed.flashlightOn),
+      playtimeSeconds:
+        isFiniteNum(parsed.playtimeSeconds) && parsed.playtimeSeconds >= 0
+          ? parsed.playtimeSeconds
+          : 0,
+      savedAt: typeof parsed.savedAt === 'string' ? parsed.savedAt : '',
+    };
   } catch {
     return null;
   }

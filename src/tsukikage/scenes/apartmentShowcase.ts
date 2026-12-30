@@ -1,26 +1,11 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { registerObjectCollider, registerSubPartColliders, type WorldCollider } from '../colliders';
 import type { GpuPbrLibrary } from '../pbrTextures';
 import { addContactShadow, addEdgeGrimeStrip } from '../props';
 import type { TsukikageTextures } from '../textures';
 import type { TimeMood } from '../types';
 import type { BuiltWorld } from '../worlds';
-
-interface Aabb2D {
-  minX: number;
-  maxX: number;
-  minZ: number;
-  maxZ: number;
-}
-
-function addBoxCollider(colliders: Aabb2D[], cx: number, cz: number, w: number, d: number): void {
-  colliders.push({
-    minX: cx - w / 2,
-    maxX: cx + w / 2,
-    minZ: cz - d / 2,
-    maxZ: cz + d / 2,
-  });
-}
 
 /** Copies uv -> uv1 so Three.js r188 aoMap samples properly on every PBR surface. */
 function withUv1<T extends THREE.BufferGeometry>(geo: T, sx = 1, sy = 1): T {
@@ -113,7 +98,7 @@ export function buildApartmentShowcase(
 ): BuiltWorld {
   const root = new THREE.Group();
   root.name = 'apartment_unit_204_showcase';
-  const colliders: Aabb2D[] = [];
+  const colliders: WorldCollider[] = [];
   const flickerLights: THREE.PointLight[] = [];
   const refs: BuiltWorld['refs'] = {};
 
@@ -220,24 +205,27 @@ export function buildApartmentShowcase(
   south.rotation.y = Math.PI;
   south.receiveShadow = true;
   root.add(south);
+  registerObjectCollider(colliders, south, { id: 'apt_wall_south', paddingZ: 0.02, label: 'South Wall' });
 
   const west = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(D, H), 4.7, 1.6), wallpaperMat);
   west.position.set(-W / 2, H / 2, 0);
   west.rotation.y = Math.PI / 2;
   west.receiveShadow = true;
   root.add(west);
+  registerObjectCollider(colliders, west, { id: 'apt_wall_west', paddingX: 0.02, label: 'West Wall' });
 
   const east = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(D, H), 4.7, 1.6), wallpaperMat);
   east.position.set(W / 2, H / 2, 0);
   east.rotation.y = -Math.PI / 2;
   east.receiveShadow = true;
   root.add(east);
+  registerObjectCollider(colliders, east, { id: 'apt_wall_east', paddingX: 0.02, label: 'East Wall' });
 
   // North wall (-Z) split into 4 segments around a REAL recessed balcony window opening!
   // Opening spans X: [-1.92, -0.12] (width 1.80 m), Y: [0.22, 2.08] (height 1.86 m)
   const wallT = 0.24;
   const nZ = -D / 2;
-  const addNorthSeg = (cx: number, cy: number, sw: number, sh: number) => {
+  const addNorthSeg = (cx: number, cy: number, sw: number, sh: number, label: string) => {
     const m = new THREE.Mesh(
       withUv1(new THREE.BoxGeometry(sw, sh, wallT), sw / 1.6, sh / 1.6),
       wallpaperMat,
@@ -246,15 +234,16 @@ export function buildApartmentShowcase(
     m.castShadow = true;
     m.receiveShadow = true;
     root.add(m);
+    registerObjectCollider(colliders, m, { id: `apt_north_${label}`, clipY: [0.05, 1.72], label });
   };
   // Left pier: -2.6 to -1.92 (w 0.68)
-  addNorthSeg(-2.26, H / 2, 0.68, H);
+  addNorthSeg(-2.26, H / 2, 0.68, H, 'pier_l');
   // Right pier: -0.12 to +2.6 (w 2.72)
-  addNorthSeg(1.24, H / 2, 2.72, H);
+  addNorthSeg(1.24, H / 2, 2.72, H, 'pier_r');
   // Header above window: 2.08 to 2.55 (h 0.47)
-  addNorthSeg(-1.02, 2.315, 1.8, 0.47);
+  addNorthSeg(-1.02, 2.315, 1.8, 0.47, 'header');
   // Low curb/sill below window: 0 to 0.22 (h 0.22)
-  addNorthSeg(-1.02, 0.11, 1.8, 0.22);
+  addNorthSeg(-1.02, 0.11, 1.8, 0.22, 'curb');
 
   // Interior window reveal sill & aluminum sliding balcony door assembly
   const sillBoard = new THREE.Mesh(
@@ -306,6 +295,7 @@ export function buildApartmentShowcase(
   const glassPane = new THREE.Mesh(new THREE.PlaneGeometry(1.76, 1.8), glassMat);
   glassPane.position.set(-1.02, 1.15, nZ - 0.16);
   root.add(glassPane);
+  registerObjectCollider(colliders, glassPane, { id: 'apt_balcony_glass', paddingZ: 0.03, label: 'Balcony Glass' });
 
   // Exterior Concrete Balcony Deck + Bevelled Parapet + Safety Rail + Distant Sky Glow
   const balcFloor = new THREE.Mesh(withUv1(new THREE.BoxGeometry(3.2, 0.12, 1.25), 1.4, 0.7), concreteMat);
@@ -362,10 +352,10 @@ export function buildApartmentShowcase(
   ]);
   const acExtPipe = new THREE.Mesh(new THREE.TubeGeometry(acExtPipeCurve, 8, 0.022, 6, false), whitePlasticMat);
   acExtGroup.add(acExtPipe);
-  acExtGroup.position.set(-0.05, 0, nZ - 0.62);
+  acExtGroup.position.set(-0.05, 0.02, nZ - 0.62);
   root.add(acExtGroup);
-  const acExtShadow = addContactShadow(root, tex, 0.95, 0.52, 0.028, 0.44);
-  acExtShadow.position.set(-0.05, 0.028, nZ - 0.62);
+  const acExtShadow = addContactShadow(root, tex, 0.95, 0.52, 0.024, 0.44);
+  acExtShadow.position.set(-0.05, 0.024, nZ - 0.62);
 
   // Distant neighboring building silhouette & moody sky glow behind balcony
   const winGlowMat = new THREE.MeshBasicMaterial({ color: 0x8fa6b8 });
@@ -483,6 +473,8 @@ export function buildApartmentShowcase(
   doorLeaf.position.set(0.3, 1.01, dZ + 0.01);
   doorLeaf.receiveShadow = true;
   root.add(doorLeaf);
+  registerSubPartColliders(colliders, [doorFrameL, doorFrameR], { id: 'apt_front_jamb', label: 'Door Jamb' });
+  registerObjectCollider(colliders, doorLeaf, { id: 'apt_front_door', kind: 'door', label: 'Front Door' });
   // Subtle embossed rectangular ribs on inside of apartment steel door
   [1.46, 0.56].forEach((py, idx) => {
     const p = new THREE.Mesh(
@@ -609,6 +601,7 @@ export function buildApartmentShowcase(
   const umbStand = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.1, 0.46, 12, 1, true), umbStandMat);
   umbStand.position.set(1.06, 0.27, 3.46);
   root.add(umbStand);
+  registerObjectCollider(colliders, umbStand, { id: 'apt_umb_stand', label: 'Umbrella Stand' });
   const umbRim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.009, 6, 16), umbStandMat);
   umbRim.rotation.x = Math.PI / 2;
   umbRim.position.set(1.06, 0.5, 3.46);
@@ -703,7 +696,7 @@ export function buildApartmentShowcase(
   addContactShadow(futon, tex, 1.4, 2.15, 0.004, 0.48);
   futon.position.set(-1.55, 0.024, -2.28);
   root.add(futon);
-  addBoxCollider(colliders, -1.55, -2.28, 1.22, 1.98);
+  registerObjectCollider(colliders, futon, { id: 'apt_futon', clipY: [0.04, 1.72], label: 'Futon' });
 
   // Floor paperback & bedside alarm clock beside futon
   const floorClock = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.075, 0.065, 1, 0.012), darkMetalMat);
@@ -731,7 +724,21 @@ export function buildApartmentShowcase(
   bathWall.castShadow = true;
   bathWall.receiveShadow = true;
   root.add(bathWall);
-  addBoxCollider(colliders, 0.6, -2.65, 0.2, 2.35);
+  registerObjectCollider(colliders, bathWall, { id: 'apt_bath_wall', label: 'Bath Partition Wall' });
+
+  // Framed wall mirror mounted on outer face of bath partition facing tatami/room
+  const mirrorFrame = new THREE.Mesh(new RoundedBoxGeometry(0.03, 0.72, 0.46, 1, 0.006), trimWoodMat);
+  mirrorFrame.position.set(0.515, 1.48, -2.2);
+  root.add(mirrorFrame);
+  const aptMirror = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.4, 0.64),
+    new THREE.MeshStandardMaterial({ color: 0x8ea0b2, roughness: 0.12, metalness: 0.88 }),
+  );
+  aptMirror.rotation.y = -Math.PI / 2;
+  aptMirror.position.set(0.498, 1.48, -2.2);
+  aptMirror.userData.noMerge = true;
+  root.add(aptMirror);
+  refs.aptMirror = aptMirror;
 
   const bathFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(1.94, 2.28),
@@ -753,22 +760,26 @@ export function buildApartmentShowcase(
   );
   tub.position.set(2.14, 0.26, -3.0);
   root.add(tub);
+  registerObjectCollider(colliders, tub, { id: 'apt_bath_tub', label: 'Bathtub' });
 
   // Framed unit-bath door slightly cracked open with architrave jambs, lever handle & frosted panel
   const bathFrame = new THREE.Mesh(new RoundedBoxGeometry(1.96, 0.08, 0.12, 1, 0.008), trimWoodMat);
   bathFrame.position.set(1.6, 2.08, -1.5);
   root.add(bathFrame);
+  const bathJambs: THREE.Mesh[] = [];
   [0.72, 2.48].forEach((bx) => {
     const jamb = new THREE.Mesh(new RoundedBoxGeometry(0.065, 2.08, 0.12, 1, 0.006), trimWoodMat);
     jamb.position.set(bx, 1.04, -1.5);
     root.add(jamb);
+    bathJambs.push(jamb);
   });
+  registerSubPartColliders(colliders, bathJambs, { id: 'apt_bath_jamb', label: 'Bath Jamb' });
 
   const bathDoorGroup = new THREE.Group();
-  const bdFrame = new THREE.Mesh(new RoundedBoxGeometry(0.84, 2.02, 0.05, 1, 0.006), whitePlasticMat);
+  const bdFrame = new THREE.Mesh(new RoundedBoxGeometry(0.74, 2.02, 0.05, 1, 0.006), whitePlasticMat);
   bathDoorGroup.add(bdFrame);
   const frostedGlass = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.58, 1.2),
+    new THREE.PlaneGeometry(0.5, 1.2),
     new THREE.MeshStandardMaterial({
       color: 0xc0c9cc,
       roughness: 0.68,
@@ -778,15 +789,16 @@ export function buildApartmentShowcase(
   );
   frostedGlass.position.set(0, 0.24, 0.028);
   bathDoorGroup.add(frostedGlass);
-  const towelBar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.46, 8), chromeMat);
+  const towelBar = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 8), chromeMat);
   towelBar.rotation.z = Math.PI / 2;
   towelBar.position.set(0, -0.1, 0.045);
   bathDoorGroup.add(towelBar);
   const bathLever = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.02, 0.028, 1, 0.005), chromeMat);
-  bathLever.position.set(-0.33, -0.02, 0.04);
+  bathLever.position.set(-0.28, -0.02, 0.04);
   bathDoorGroup.add(bathLever);
-  bathDoorGroup.position.set(1.18, 1.01, -1.5);
+  bathDoorGroup.position.set(1.12, 1.01, -1.5);
   root.add(bathDoorGroup);
+  registerObjectCollider(colliders, bathDoorGroup, { id: 'apt_bath_door', kind: 'door', label: 'Unit Bath Door' });
 
   // --- Galley Kitchen (East Wall) ---
   const kitchenBack = new THREE.Mesh(withUv1(new THREE.PlaneGeometry(3.2, 1.25), 3.2, 1.25), kitchenTileMat);
@@ -805,14 +817,14 @@ export function buildApartmentShowcase(
     roughness: 0.56,
     metalness: 0.14,
   });
-  const toeKick = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 2.25), darkMetalMat);
-  toeKick.position.set(2.3, 0.04, 0.25);
+  const toeKick = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.08, 1.98), darkMetalMat);
+  toeKick.position.set(2.3, 0.04, 0.37);
   root.add(toeKick);
-  const kickShadow = addContactShadow(root, tex, 0.92, 2.45, 0.012, 0.44);
-  kickShadow.position.set(2.15, 0.012, 0.25);
+  const kickShadow = addContactShadow(root, tex, 0.92, 2.2, 0.012, 0.44);
+  kickShadow.position.set(2.15, 0.012, 0.37);
 
-  const counterBody = new THREE.Mesh(new RoundedBoxGeometry(0.64, 0.76, 2.24, 1, 0.008), cabinetMat);
-  counterBody.position.set(2.27, 0.46, 0.25);
+  const counterBody = new THREE.Mesh(new RoundedBoxGeometry(0.64, 0.76, 2.0, 1, 0.008), cabinetMat);
+  counterBody.position.set(2.27, 0.46, 0.37);
   counterBody.castShadow = true;
   counterBody.receiveShadow = true;
   root.add(counterBody);
@@ -833,28 +845,28 @@ export function buildApartmentShowcase(
   };
 
   // Three individual bevelled lower cabinet doors + top utensil drawer front
-  [-0.5, 0.24, 0.98].forEach((cz) => {
-    const panel = new THREE.Mesh(new RoundedBoxGeometry(0.024, 0.7, 0.71, 1, 0.006), cabinetMat);
+  [-0.29, 0.37, 1.03].forEach((cz) => {
+    const panel = new THREE.Mesh(new RoundedBoxGeometry(0.024, 0.7, 0.63, 1, 0.006), cabinetMat);
     panel.position.set(1.936, 0.46, cz);
     root.add(panel);
     addBarHandle(1.922, 0.72, cz, false);
   });
-  const topDrawer = new THREE.Mesh(new RoundedBoxGeometry(0.028, 0.16, 0.71, 1, 0.006), cabinetMat);
-  topDrawer.position.set(1.932, 0.73, 0.98);
+  const topDrawer = new THREE.Mesh(new RoundedBoxGeometry(0.028, 0.16, 0.63, 1, 0.006), cabinetMat);
+  topDrawer.position.set(1.932, 0.73, 1.03);
   root.add(topDrawer);
 
   // Stainless steel countertop with raised backsplash lip
   const counterTop = new THREE.Mesh(
-    withUv1(new RoundedBoxGeometry(0.7, 0.042, 2.3, 1, 0.008), 0.7, 2.3),
+    withUv1(new RoundedBoxGeometry(0.7, 0.042, 2.04, 1, 0.008), 0.7, 2.04),
     darkMetalMat,
   );
-  counterTop.position.set(2.26, 0.86, 0.25);
+  counterTop.position.set(2.26, 0.86, 0.37);
   counterTop.receiveShadow = true;
   root.add(counterTop);
-  const backLip = new THREE.Mesh(new RoundedBoxGeometry(0.028, 0.06, 2.28, 1, 0.005), darkMetalMat);
-  backLip.position.set(2.58, 0.9, 0.25);
+  const backLip = new THREE.Mesh(new RoundedBoxGeometry(0.028, 0.06, 2.02, 1, 0.005), darkMetalMat);
+  backLip.position.set(2.58, 0.9, 0.37);
   root.add(backLip);
-  addBoxCollider(colliders, 2.26, 0.25, 0.72, 2.3);
+  registerObjectCollider(colliders, counterTop, { id: 'apt_kitchen_counter', clipY: [0.5, 1.72], label: 'Kitchen Counter' });
 
   // Sink basin + gooseneck faucet + dish soap bottle & sponge
   const sinkRim = new THREE.Mesh(new RoundedBoxGeometry(0.46, 0.02, 0.56, 1, 0.005), chromeMat);
@@ -882,20 +894,20 @@ export function buildApartmentShowcase(
     new THREE.CylinderGeometry(0.032, 0.035, 0.14, 10),
     new THREE.MeshStandardMaterial({ color: 0x456b5e, roughness: 0.35 }),
   );
-  soapBottle.position.set(2.48, 0.95, -0.66);
+  soapBottle.position.set(2.5, 0.95, -0.56);
   root.add(soapBottle);
   const soapPump = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.04, 6), whitePlasticMat);
-  soapPump.position.set(2.48, 1.03, -0.66);
+  soapPump.position.set(2.5, 1.03, -0.56);
   root.add(soapPump);
   const sponge = new THREE.Mesh(
     new RoundedBoxGeometry(0.08, 0.028, 0.055, 1, 0.005),
     new THREE.MeshStandardMaterial({ color: 0xa4883c, roughness: 0.92 }),
   );
-  sponge.position.set(2.46, 0.895, -0.56);
+  sponge.position.set(2.48, 0.895, -0.47);
   sponge.rotation.y = 0.25;
   root.add(sponge);
   const cutBoard = new THREE.Mesh(new RoundedBoxGeometry(0.022, 0.26, 0.34, 1, 0.006), trimWoodMat);
-  cutBoard.position.set(2.53, 1.01, -0.74);
+  cutBoard.position.set(2.53, 1.01, -0.46);
   cutBoard.rotation.z = 0.12;
   root.add(cutBoard);
 
@@ -1057,7 +1069,8 @@ export function buildApartmentShowcase(
   fridgeGroup.rotation.y = -Math.PI / 2;
   fridgeGroup.position.set(2.2, 0, 1.92);
   root.add(fridgeGroup);
-  addBoxCollider(colliders, 2.2, 1.92, 0.74, 0.72);
+  registerObjectCollider(colliders, fBody, { id: 'apt_fridge_body', label: 'Fridge' });
+  registerObjectCollider(colliders, doorPivot, { id: 'apt_fridge_door', kind: 'dynamic', label: 'Fridge Door' });
   refs.fridgePivot = doorPivot;
 
   // --- Wall AC Indoor Unit, Louver Flap, Conduit & Power Cord (West Wall high) ---
@@ -1115,7 +1128,7 @@ export function buildApartmentShowcase(
     const legShadow = addContactShadow(root, tex, 0.74, 0.24, 0.012, 0.44);
     legShadow.position.set(-2.24, 0.012, 0.65 + dz);
   });
-  addBoxCollider(colliders, -2.24, 0.65, 0.68, 1.28);
+  registerObjectCollider(colliders, deskTop, { id: 'apt_desk', label: 'Study Desk' });
 
   // Tucked wooden desk stool (sits inside/under desk footprint without blocking walkway)
   const stoolGroup = new THREE.Group();
@@ -1135,6 +1148,7 @@ export function buildApartmentShowcase(
   });
   stoolGroup.position.set(-1.98, 0, 0.44);
   root.add(stoolGroup);
+  registerObjectCollider(colliders, stoolGroup, { id: 'apt_stool', label: 'Desk Stool' });
 
   // Backpack (exact ref aptBackpack preserved!)
   const aptPack = new THREE.Group();
@@ -1309,7 +1323,7 @@ export function buildApartmentShowcase(
   table.position.set(-0.25, 0, 0.35);
   addContactShadow(table, tex, 1.28, 0.88, 0.012, 0.48);
   root.add(table);
-  addBoxCollider(colliders, -0.25, 0.35, 1.15, 0.75);
+  registerObjectCollider(colliders, table, { id: 'apt_chabudai', clipY: [0.18, 1.72], label: 'Chabudai Table' });
 
   const zabuton = new THREE.Mesh(
     withUv1(new RoundedBoxGeometry(0.54, 0.068, 0.54, 2, 0.026), 0.7, 0.7),
@@ -1398,6 +1412,7 @@ export function buildApartmentShowcase(
   basket.position.set(-2.15, 0.22, 2.35);
   basket.castShadow = true;
   root.add(basket);
+  registerObjectCollider(colliders, basket, { id: 'apt_basket', label: 'Laundry Basket' });
   const basketRim = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.014, 6, 16), basketMat);
   basketRim.rotation.x = Math.PI / 2;
   basketRim.position.set(-2.15, 0.44, 2.35);
@@ -1523,7 +1538,7 @@ export function buildApartmentShowcase(
     sceneId: 'apartment',
     root,
     colliders,
-    bounds: { minX: -2.2, maxX: 2.15, minZ: -3.45, maxZ: 3.45 },
+    bounds: { minX: -2.6, maxX: 2.6, minZ: -3.8, maxZ: 3.8 },
     surface: 'wood',
     updateMood,
     flickerLights,
