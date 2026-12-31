@@ -1,0 +1,31 @@
+{
+  "id": "sato",
+  "name": "Sato",
+  "role": "Apartment Caretaker (60s)",
+  "sex": "male",
+  "age": 64,
+  "ancestry": "japanese",
+  "height_cm": 168,
+  "weight_kg": 66,
+  "proportions": {
+    "gender": 0.08,
+    "age": 0.84,
+    "muscle": 0.36,
+    "weight": 0.48,
+    "height": 0.42,
+    "proportions": 0.50,
+    "asian": 0.88,
+    "caucasian": 0.12,
+    "african": 0.0
+  },
+  "clothing": {
+    "cardigan": "oatmeal-beige V-neck knit cardigan, 4 buttons, 2 front welt pockets",
+    "shirt": "olive-beige collared dress shirt",
+    "trousers": "taupe-brown pleated slacks",
+    "footwear": "beige socks, brown indoor house slippers",
+    "glasses": "thin round silver wire-rim glasses"
+  },
+  "references": [
+    "public/assets/aistudio/1798703415168_dfdd2335.jpg"
+  ]
+}

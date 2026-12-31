@@ -1,0 +1,88 @@
+name: Build Characters (Anny + Blender)
+
+on:
+  workflow_dispatch:
+    inputs:
+      character:
+        description: "Character spec name (in tools/characters/specs/)"
+        required: true
+        default: "sato"
+        type: choice
+        options:
+          - sato
+      stage:
+        description: "Pipeline stage"
+        required: true
+        default: "bare"
+        type: choice
+        options:
+          - bare
+          - body
+          - clothes
+          - textured
+          - final
+
+jobs:
+  build-characters:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13 (required by bpy 5.3.1)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install headless OpenGL/X11 system libs for bpy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl1 \
+            libglib2.0-0 \
+            libgomp1 \
+            libsm6 \
+            libx11-6 \
+            libxext6 \
+            libxi6 \
+            libxrender1 \
+            libxxf86vm1
+
+      - name: Cache pip and Anny MakeHuman assets
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.cache/anny
+          key: ${{ runner.os }}-py313-anny-bpy-${{ hashFiles('tools/characters/build_character.py') }}
+          restore-keys: |
+            ${{ runner.os }}-py313-anny-bpy-
+
+      - name: Install CPU PyTorch, Anny (free CC0 base only), numpy, Pillow, opencv-headless, bpy
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install anny numpy Pillow opencv-python-headless bpy==5.3.1
+
+      - name: Build character GLB and preview renders
+        run: |
+          python tools/characters/build_character.py \
+            --character "${{ inputs.character }}" \
+            --stage "${{ inputs.stage }}" \
+            --out-dir public/assets/models/characters \
+            --preview-dir tools/characters/previews
+
+      - name: Verify outputs exist
+        run: |
+          ls -lh public/assets/models/characters/
+          ls -lh "tools/characters/previews/${{ inputs.character }}/"
+
+      - name: Upload GLB and preview PNG artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: character-${{ inputs.character }}-${{ inputs.stage }}
+          path: |
+            public/assets/models/characters/*.glb
+            tools/characters/previews/**/*.png
+          if-no-files-found: error
