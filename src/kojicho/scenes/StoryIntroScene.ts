@@ -12,7 +12,9 @@ import {
 import {
   createHarutoFirstPersonHand,
   createLowPolyCharacter,
+  type CharacterRigHandle,
 } from '../characters/LowPolyCharacters';
+import { loadGltfCharacterRig } from '../characters/GltfCharacterLoader';
 import { buildShinkansenInterior } from './BulletTrainBuilder';
 import { createWindowRainGlassMaterial } from './room202Details';
 import { makeFrontDoorTexture } from './room202Textures';
@@ -912,7 +914,8 @@ export function createStoryIntroScene(
   satoGroup.add(corBackWall, corFloor, doorFrame, door202, intercom);
 
   // Real rigged Sato character model offering stamped brass Room 202 key
-  const satoRig = track(createLowPolyCharacter('sato', maxAniso));
+  // Starts with immediate fallback, upgrades seamlessly to public/assets/models/characters/sato.glb if available
+  let satoRig: CharacterRigHandle = createLowPolyCharacter('sato', maxAniso);
   satoRig.root.position.set(0.06, 0, -0.34);
   satoRig.root.rotation.y = -0.12;
   satoGroup.add(satoRig.root);
@@ -937,6 +940,24 @@ export function createStoryIntroScene(
   keyPropGroup.add(keyBlade, keyBow, keyRing, keyTag);
   keyPropGroup.rotation.set(0.15, 0.9, -0.4);
   satoRig.rightHandSocket.add(keyPropGroup);
+
+  void loadGltfCharacterRig('sato', maxAniso)
+    .then((gltfSato) => {
+      if (disposed) {
+        gltfSato.dispose();
+        return;
+      }
+      gltfSato.root.position.copy(satoRig.root.position);
+      gltfSato.root.rotation.copy(satoRig.root.rotation);
+      satoGroup.remove(satoRig.root);
+      gltfSato.rightHandSocket.add(keyPropGroup);
+      satoGroup.add(gltfSato.root);
+      satoRig.dispose();
+      satoRig = gltfSato;
+    })
+    .catch(() => {
+      // Keep procedural rig if sato.glb is not yet present
+    });
 
   const porchDome = new THREE.Mesh(
     track(new THREE.CylinderGeometry(0.09, 0.11, 0.05, 12)),
@@ -1199,6 +1220,7 @@ export function createStoryIntroScene(
         void ctx.close().catch(() => {});
         ctx = null;
       }
+      satoRig.dispose();
       for (const d of disposables) d.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {

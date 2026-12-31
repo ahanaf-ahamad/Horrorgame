@@ -7,6 +7,10 @@ import {
   type CharacterPose,
   type CharacterRigHandle,
 } from '../characters/LowPolyCharacters';
+import {
+  loadGltfCharacterRig,
+  type GltfCharacterRigHandle,
+} from '../characters/GltfCharacterLoader';
 import type { CharacterId } from '../characters/characterTextures';
 import { buildShinkansenExterior } from '../scenes/BulletTrainBuilder';
 import type { GameSettings } from '../core/types';
@@ -86,16 +90,21 @@ export function CharacterViewer({ settings, onClose }: CharacterViewerProps) {
   const [turntable, setTurntable] = useState(false);
   const [wireframe, setWireframe] = useState(false);
   const [dockOpen, setDockOpen] = useState(true);
+  const [rigBadge, setRigBadge] = useState<string>('TS Preview');
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const poseRef = useRef(pose);
   poseRef.current = pose;
   const turntableRef = useRef(turntable);
   turntableRef.current = turntable;
+  const wireframeRef = useRef(wireframe);
+  wireframeRef.current = wireframe;
 
   const sceneApiRef = useRef<{
     setCameraPreset: (p: CameraPreset) => void;
     setWireframe: (w: boolean) => void;
     setModel: (id: ViewerModelId) => void;
+    loadGlbBuffer: (id: CharacterId, buf: ArrayBuffer) => void;
   } | null>(null);
 
   const ja = settings.language === 'ja';
@@ -276,7 +285,41 @@ export function CharacterViewer({ settings, onClose }: CharacterViewerProps) {
       controls.update();
     };
 
+    let loadSeq = 0;
+
+    const mountCharacterRig = (rig: CharacterRigHandle) => {
+      if (activeChar) {
+        activeChar.dispose();
+      }
+      for (const d of activeDisposables) d.dispose();
+      activeDisposables = [];
+      stage.clear();
+      stage.rotation.y = 0;
+
+      const trackLocal = <T extends { dispose: () => void }>(res: T): T => {
+        activeDisposables.push(res);
+        return res;
+      };
+
+      contactShadow.visible = true;
+      activeChar = rig;
+      const keyProp = createKeyProp(trackLocal);
+      keyProp.visible = poseRef.current === 'offer_key';
+      keyProp.name = 'keyProp';
+      rig.rightHandSocket.add(keyProp);
+      stage.add(rig.root);
+      setWireframeOnStage(wireframeRef.current);
+
+      if ('isGltf' in rig && (rig as GltfCharacterRigHandle).isGltf) {
+        const g = rig as GltfCharacterRigHandle;
+        setRigBadge(`GLB · ${g.triangleCount.toLocaleString()} tris`);
+      } else {
+        setRigBadge('TS Preview');
+      }
+    };
+
     const loadModel = (nextId: ViewerModelId) => {
+      const seq = ++loadSeq;
       if (activeChar) {
         activeChar.dispose();
         activeChar = null;
@@ -293,6 +336,7 @@ export function CharacterViewer({ settings, onClose }: CharacterViewerProps) {
 
       if (nextId === 'shinkansen_n700s' || nextId === 'shinkansen_e5') {
         contactShadow.visible = false;
+        setRigBadge('Procedural Train');
         const train = buildShinkansenExterior({
           variant: nextId === 'shinkansen_e5' ? 'e5' : 'n700s',
           maxAniso,
@@ -303,20 +347,45 @@ export function CharacterViewer({ settings, onClose }: CharacterViewerProps) {
         stage.add(train);
         camera.position.set(10.5, 3.8, 7.5);
         controls.target.set(0, 1.6, -9);
+        setWireframeOnStage(wireframeRef.current);
+        controls.update();
       } else {
-        contactShadow.visible = true;
-        const rig = createLowPolyCharacter(nextId, maxAniso);
-        activeChar = rig;
-        const keyProp = createKeyProp(trackLocal);
-        keyProp.visible = poseRef.current === 'offer_key';
-        keyProp.name = 'keyProp';
-        rig.rightHandSocket.add(keyProp);
-        stage.add(rig.root);
+        // Show immediate procedural fallback while checking public/assets/models/characters/<id>.glb
+        mountCharacterRig(createLowPolyCharacter(nextId, maxAniso));
         camera.position.set(0.55, 1.28, 2.35);
         controls.target.set(0, 0.96, 0);
+        controls.update();
+
+        void loadGltfCharacterRig(nextId, maxAniso)
+          .then((gltfRig) => {
+            if (disposed || seq !== loadSeq) {
+              gltfRig.dispose();
+              return;
+            }
+            mountCharacterRig(gltfRig);
+          })
+          .catch(() => {
+            // Keep procedural fallback cleanly when .glb is not yet placed in public/assets/models/characters/
+          });
       }
-      setWireframeOnStage(wireframe);
-      controls.update();
+    };
+
+    const loadGlbBuffer = (charId: CharacterId, buf: ArrayBuffer) => {
+      const seq = ++loadSeq;
+      void loadGltfCharacterRig(charId, maxAniso, buf)
+        .then((gltfRig) => {
+          if (disposed || seq !== loadSeq) {
+            gltfRig.dispose();
+            return;
+          }
+          mountCharacterRig(gltfRig);
+          camera.position.set(0.55, 1.28, 2.35);
+          controls.target.set(0, 0.96, 0);
+          controls.update();
+        })
+        .catch(() => {
+          setRigBadge('Invalid GLB');
+        });
     };
 
     loadModel('sato');
@@ -324,6 +393,7 @@ export function CharacterViewer({ settings, onClose }: CharacterViewerProps) {
       setCameraPreset,
       setWireframe: setWireframeOnStage,
       setModel: loadModel,
+      loadGlbBuffer,
     };
 
     const onResize = () => {
@@ -426,6 +496,9 @@ export function CharacterViewer({ settings, onClose }: CharacterViewerProps) {
             <span className="ml-2 font-mono text-[10px] tracking-[0.16em] text-[#d93a3a] uppercase">
               {activeMeta.role}
             </span>
+            <span className="ml-2 font-mono text-[10px] tracking-[0.1em] text-[#ece8df]/55">
+              · {rigBadge}
+            </span>
           </p>
         </div>
       </div>
@@ -512,6 +585,32 @@ export function CharacterViewer({ settings, onClose }: CharacterViewerProps) {
             )}
 
             <div className="flex flex-wrap items-center gap-1.5">
+              {!isTrain && (
+                <>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".glb,.gltf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!f) return;
+                      const targetId: CharacterId = isTrain ? 'sato' : modelId;
+                      void f.arrayBuffer().then((buf) => {
+                        sceneApiRef.current?.loadGlbBuffer(targetId, buf);
+                      });
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="border border-[#d93a3a]/45 bg-[#1b1414] px-2 py-0.5 font-mono text-[10px] tracking-[0.1em] text-[#ece8df] uppercase hover:border-[#d93a3a]"
+                  >
+                    Load .glb
+                  </button>
+                </>
+              )}
               <span className="mr-1 font-mono text-[10px] tracking-[0.18em] text-[#ece8df]/45 uppercase">
                 Cam
               </span>
