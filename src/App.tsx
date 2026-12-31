@@ -1,16 +1,23 @@
 import { useCallback, useEffect, useState } from 'react';
 import { menuAudio } from './kojicho/audio/MenuAudio';
-import { loadSettings, saveSettings, writeSave } from './kojicho/core/saveSystem';
-import type { AppScreen, GameSettings } from './kojicho/core/types';
+import {
+  createInitialSave,
+  loadSave,
+  loadSettings,
+  saveSettings,
+  writeSave,
+} from './kojicho/core/saveSystem';
+import type { AppScreen, GameSettings, SaveData } from './kojicho/core/types';
 import { BootScreen } from './kojicho/ui/BootScreen';
 import { GameScreen } from './kojicho/ui/GameScreen';
 import { LoadingScreen } from './kojicho/ui/LoadingScreen';
 import { MainMenu } from './kojicho/ui/MainMenu';
+import { StoryIntro } from './kojicho/ui/StoryIntro';
 
 export function App() {
   const [screen, setScreen] = useState<AppScreen>('boot');
   const [bootKey, setBootKey] = useState(0);
-  const [activeChapter, setActiveChapter] = useState(1);
+  const [activeSave, setActiveSave] = useState<SaveData>(() => loadSave() ?? createInitialSave());
   const [settings, setSettings] = useState<GameSettings>(() => loadSettings());
 
   const handleUpdateSettings = useCallback((next: GameSettings) => {
@@ -29,18 +36,32 @@ export function App() {
     setScreen('boot');
   }, []);
 
-  const handleStartChapter = useCallback((chapterId: number) => {
-    setActiveChapter(chapterId);
-    writeSave(chapterId);
+  const handleStartGame = useCallback((save: SaveData) => {
+    setActiveSave(save);
     setScreen('loading');
   }, []);
 
   const handleLoaded = useCallback(() => {
-    setScreen('game');
-  }, []);
+    if (
+      !activeSave.introSeen &&
+      (activeSave.nightId === 'night_01' || activeSave.nightId === 'repeat_01')
+    ) {
+      setScreen('intro');
+    } else {
+      setScreen('game');
+    }
+  }, [activeSave.introSeen, activeSave.nightId]);
 
-  // Main menu music plays ONLY on the menu screen; stops cleanly on loading/gameplay
-  // so separate per-screen gameplay music can be added later without overlap.
+  const handleStoryIntroComplete = useCallback(() => {
+    const updated = writeSave({
+      ...activeSave,
+      introSeen: true,
+    });
+    setActiveSave(updated);
+    setScreen('game');
+  }, [activeSave]);
+
+  // Main menu music plays ONLY on the menu screen; stops cleanly on loading/intro/gameplay
   useEffect(() => {
     if (screen === 'boot') {
       menuAudio.stopMenuAmbience();
@@ -49,7 +70,7 @@ export function App() {
       menuAudio.ensureBackgroundMusic(settings);
     } else if (screen === 'loading') {
       menuAudio.fadeOutAndStop(0.6);
-    } else if (screen === 'game') {
+    } else if (screen === 'intro' || screen === 'game') {
       menuAudio.stopMenuAmbience();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -76,22 +97,31 @@ export function App() {
         <MainMenu
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
-          onStartChapter={handleStartChapter}
+          onStartGame={handleStartGame}
           onReplayIntro={handleReplayIntro}
         />
       )}
 
       {screen === 'loading' && (
         <LoadingScreen
-          chapterId={activeChapter}
+          nightId={activeSave.nightId}
           language={settings.language}
           onLoaded={handleLoaded}
           onCancel={() => setScreen('menu')}
         />
       )}
 
+      {screen === 'intro' && (
+        <StoryIntro
+          settings={settings}
+          isRepeatNight={activeSave.nightId === 'repeat_01'}
+          onComplete={handleStoryIntroComplete}
+        />
+      )}
+
       {screen === 'game' && (
         <GameScreen
+          save={activeSave}
           settings={settings}
           onUpdateSettings={handleUpdateSettings}
           onBackToMenu={() => setScreen('menu')}

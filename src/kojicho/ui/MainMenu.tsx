@@ -3,35 +3,29 @@ import { menuAudio } from '../audio/MenuAudio';
 import { STUDIO_INFO } from '../core/assets';
 import {
   canQuitApp,
-  getUnlockedChapters,
-  hasSave,
+  getNightMeta,
   loadSave,
   quitApp,
   resetSaveForNewGame,
 } from '../core/saveSystem';
 import { createMenuDiorama, type MenuDioramaHandle } from '../scenes/MenuDiorama';
-import type { GameSettings } from '../core/types';
-import {
-  ChaptersModal,
-  ConfirmOverwriteModal,
-  CreditsModal,
-  SettingsModal,
-} from './SettingsAndModals';
+import type { GameSettings, SaveData } from '../core/types';
+import { ConfirmOverwriteModal, CreditsModal, SettingsModal } from './SettingsAndModals';
 
 interface MainMenuProps {
   settings: GameSettings;
   onUpdateSettings: (next: GameSettings) => void;
-  onStartChapter: (chapterId: number) => void;
+  onStartGame: (save: SaveData) => void;
   onReplayIntro: () => void;
 }
 
-type MenuItemId = 'continue' | 'new_game' | 'chapters' | 'settings' | 'credits' | 'quit';
-type ActiveModal = null | 'settings' | 'chapters' | 'credits' | 'confirm_new';
+type MenuItemId = 'continue' | 'new_game' | 'settings' | 'credits' | 'quit';
+type ActiveModal = null | 'settings' | 'credits' | 'confirm_new';
 
 export function MainMenu({
   settings,
   onUpdateSettings,
-  onStartChapter,
+  onStartGame,
   onReplayIntro,
 }: MainMenuProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -41,26 +35,35 @@ export function MainMenu({
 
   const [entered, setEntered] = useState(false);
   const [modal, setModal] = useState<ActiveModal>(null);
-  const [saveExists] = useState(() => hasSave());
-  const [unlocked] = useState(() => getUnlockedChapters());
+  const [savedProgress] = useState<SaveData | null>(() => loadSave());
+  const saveExists = savedProgress !== null;
   const [quitSupported] = useState(() => canQuitApp());
 
   const ja = settings.language === 'ja';
 
-  const items = useMemo<{ id: MenuItemId; label: string }[]>(() => {
-    const list: { id: MenuItemId; label: string }[] = [];
+  const continueHint = useMemo(() => {
+    if (!savedProgress) return null;
+    const meta = getNightMeta(savedProgress.nightId);
+    return ja ? meta.cardJa : meta.cardEn;
+  }, [ja, savedProgress]);
+
+  const items = useMemo<{ id: MenuItemId; label: string; sub?: string | null }[]>(() => {
+    const list: { id: MenuItemId; label: string; sub?: string | null }[] = [];
     if (saveExists) {
-      list.push({ id: 'continue', label: ja ? 'つづきから' : 'Continue' });
+      list.push({
+        id: 'continue',
+        label: ja ? 'つづきから' : 'Continue',
+        sub: continueHint,
+      });
     }
     list.push({ id: 'new_game', label: ja ? 'はじめから' : 'New Game' });
-    list.push({ id: 'chapters', label: ja ? 'チャプター' : 'Chapters' });
     list.push({ id: 'settings', label: ja ? '設定' : 'Settings' });
     list.push({ id: 'credits', label: ja ? 'クレジット' : 'Credits' });
     if (quitSupported) {
       list.push({ id: 'quit', label: ja ? '終了' : 'Quit' });
     }
     return list;
-  }, [ja, quitSupported, saveExists]);
+  }, [continueHint, ja, quitSupported, saveExists]);
 
   const [selectedIndex, setSelectedIndex] = useState(0);
 
@@ -123,16 +126,14 @@ export function MainMenu({
     (id: MenuItemId) => {
       menuAudio.playConfirm();
       if (id === 'continue') {
-        onStartChapter(loadSave()?.chapterId ?? Math.max(1, unlocked[unlocked.length - 1] ?? 1));
+        const latest = loadSave() ?? resetSaveForNewGame();
+        onStartGame(latest);
       } else if (id === 'new_game') {
         if (saveExists) {
           setModal('confirm_new');
         } else {
-          resetSaveForNewGame();
-          onStartChapter(1);
+          onStartGame(resetSaveForNewGame());
         }
-      } else if (id === 'chapters') {
-        setModal('chapters');
       } else if (id === 'settings') {
         setModal('settings');
       } else if (id === 'credits') {
@@ -141,7 +142,7 @@ export function MainMenu({
         quitApp();
       }
     },
-    [onStartChapter, saveExists, unlocked],
+    [onStartGame, saveExists],
   );
 
   // Clamp selection safely if dynamic menu items (Continue / Quit) change
@@ -252,6 +253,11 @@ export function MainMenu({
                     }`}
                   />
                   <span>{item.label}</span>
+                  {item.sub && (
+                    <span className="ml-3 font-mono text-[10px] tracking-[0.18em] text-[#ece8df]/45 uppercase">
+                      {item.sub}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -273,20 +279,6 @@ export function MainMenu({
           onChange={onUpdateSettings}
           onHover={() => menuAudio.playHover()}
           onConfirm={() => menuAudio.playConfirm()}
-          onClose={() => setModal(null)}
-        />
-      )}
-
-      {modal === 'chapters' && (
-        <ChaptersModal
-          unlocked={unlocked}
-          language={settings.language}
-          onHover={() => menuAudio.playHover()}
-          onSelectChapter={(chId) => {
-            menuAudio.playConfirm();
-            setModal(null);
-            onStartChapter(chId);
-          }}
           onClose={() => setModal(null)}
         />
       )}
@@ -314,9 +306,9 @@ export function MainMenu({
           }}
           onConfirm={() => {
             menuAudio.playConfirm();
-            resetSaveForNewGame();
+            const fresh = resetSaveForNewGame();
             setModal(null);
-            onStartChapter(1);
+            onStartGame(fresh);
           }}
         />
       )}

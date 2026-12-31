@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pause } from 'lucide-react';
 import { menuAudio } from '../audio/MenuAudio';
+import { getNightMeta } from '../core/saveSystem';
 import type { GreyTestRoomHandle } from '../scenes/GreyTestRoom';
 import { createRoom202Scene } from '../scenes/Room202Scene';
-import type { GameSettings, PlayerHudState } from '../core/types';
+import type { GameSettings, PlayerHudState, SaveData } from '../core/types';
 import { CrouchActiveIcon, CrouchInactiveIcon, RunIcon } from './ControlIcons';
+import { NightCardOverlay } from './NightCardOverlay';
 import { SettingsModal } from './SettingsAndModals';
 import { TouchControls } from './TouchControls';
 
 interface GameScreenProps {
+  save: SaveData;
   settings: GameSettings;
   onUpdateSettings: (next: GameSettings) => void;
   onBackToMenu: () => void;
@@ -27,7 +30,7 @@ const INITIAL_HUD: PlayerHudState = {
   moveState: 'idle',
 };
 
-export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScreenProps) {
+export function GameScreen({ save, settings, onUpdateSettings, onBackToMenu }: GameScreenProps) {
   const ja = settings.language === 'ja';
   const mountRef = useRef<HTMLDivElement | null>(null);
   const roomRef = useRef<GreyTestRoomHandle | null>(null);
@@ -36,8 +39,10 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
 
   const [paused, setPaused] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showNightCard, setShowNightCard] = useState(true);
   const [hud, setHud] = useState<PlayerHudState>(INITIAL_HUD);
   const [initError, setInitError] = useState<string | null>(null);
+  const nightMeta = getNightMeta(save.nightId);
 
   const isTouchCapable = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -50,10 +55,11 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
 
   const showTouch =
     !paused &&
+    !showNightCard &&
     (settings.touchMode === 'always' || (settings.touchMode === 'auto' && isTouchCapable));
 
   const pausedRef = useRef(false);
-  pausedRef.current = paused;
+  pausedRef.current = paused || showNightCard;
 
   const applyPaused = useCallback((next: boolean) => {
     pausedRef.current = next;
@@ -63,10 +69,10 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
   }, []);
 
   const togglePause = useCallback(() => {
-    applyPaused(!pausedRef.current);
-  }, [applyPaused]);
+    applyPaused(!paused);
+  }, [applyPaused, paused]);
 
-  // Mount Room 202 (Three.js + Rapier) once
+  // Mount Room 202 (Three.js + Rapier) once; pause physics/input while Night card fades in/out
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -90,6 +96,9 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
           return;
         }
         roomRef.current = handle;
+        if (pausedRef.current) {
+          handle.setPaused(true);
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -103,6 +112,13 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
       roomRef.current = null;
     };
   }, [applyPaused]);
+
+  const handleNightCardComplete = useCallback(() => {
+    setShowNightCard(false);
+    if (!paused) {
+      roomRef.current?.setPaused(false);
+    }
+  }, [paused]);
 
   // Live settings sync
   useEffect(() => {
@@ -130,7 +146,7 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Center Reticle */}
-      {!paused && (
+      {!paused && !showNightCard && (
         <div className="pointer-events-none fixed top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2">
           <div
             className={`h-2 w-2 rounded-full border transition-all duration-150 ${
@@ -143,7 +159,7 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
       )}
 
       {/* Interact Prompt */}
-      {!paused && hud.prompt && (
+      {!paused && !showNightCard && hud.prompt && (
         <div className="pointer-events-none fixed top-[58%] left-1/2 z-10 -translate-x-1/2 text-center">
           <p className="bg-black/65 px-3 py-1 font-mono text-xs tracking-[0.1em] text-[#f4f1ea]">
             {showTouch ? hud.prompt : `[E] ${hud.prompt}`}
@@ -152,7 +168,7 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
       )}
 
       {/* Top-right Pause button (touch safe >= 48px) */}
-      {!paused && (
+      {!paused && !showNightCard && (
         <button
           type="button"
           onPointerDown={(e) => e.stopPropagation()}
@@ -162,6 +178,15 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
         >
           <Pause className="h-5 w-5" />
         </button>
+      )}
+
+      {/* Solemn "NIGHT 01" card on entry */}
+      {showNightCard && (
+        <NightCardOverlay
+          nightId={save.nightId}
+          language={settings.language}
+          onComplete={handleNightCardComplete}
+        />
       )}
 
       {/* Subtle developer collider readout — ONLY visible when toggled with F2 or Pause menu */}
@@ -238,6 +263,9 @@ export function GameScreen({ settings, onUpdateSettings, onBackToMenu }: GameScr
       {paused && !showSettings && (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/78 p-6">
           <div className="flex w-full max-w-xs flex-col items-start gap-1">
+            <p className="font-mono text-[10px] tracking-[0.22em] text-[#d93a3a]/90 uppercase">
+              {ja ? nightMeta.cardJa : nightMeta.cardEn}
+            </p>
             <h2 className="mb-4 font-serif text-2xl tracking-[0.16em] text-[#f4f1ea]">
               {ja ? '一時停止' : 'Paused'}
             </h2>

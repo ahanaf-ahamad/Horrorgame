@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { menuAudio } from '../audio/MenuAudio';
 import { KOJICHO_ASSETS, STUDIO_INFO } from '../core/assets';
-import { CHAPTER_LIST } from '../core/saveSystem';
-import type { LanguageCode } from '../core/types';
+import { getNightMeta, NIGHT_LIST } from '../core/saveSystem';
+import type { LanguageCode, NightId } from '../core/types';
 import { ensureRapier } from '../physics/PhysicsWorld';
 
 interface LoadingScreenProps {
-  chapterId: number;
+  nightId: NightId;
   language: LanguageCode;
   onLoaded: () => void;
   onCancel: () => void;
@@ -27,10 +27,13 @@ function loadImageAsset(src: string): Promise<void> {
   });
 }
 
-export function LoadingScreen({ chapterId, language, onLoaded, onCancel }: LoadingScreenProps) {
+export function LoadingScreen({ nightId, language, onLoaded, onCancel }: LoadingScreenProps) {
   const ja = language === 'ja';
   const [percent, setPercent] = useState(0);
-  const [hintIndex, setHintIndex] = useState(() => (chapterId - 1) % CHAPTER_LIST.length);
+  const [hintIndex, setHintIndex] = useState(() => {
+    const idx = NIGHT_LIST.findIndex((n) => n.id === nightId);
+    return idx >= 0 ? idx : 0;
+  });
   const [errorText, setErrorText] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -100,7 +103,6 @@ export function LoadingScreen({ chapterId, language, onLoaded, onCancel }: Loadi
       }
     }
 
-    // Brief beat so 100% is visibly registered before transitioning
     if (doneTimerRef.current !== null) {
       window.clearTimeout(doneTimerRef.current);
     }
@@ -125,22 +127,22 @@ export function LoadingScreen({ chapterId, language, onLoaded, onCancel }: Loadi
   // Rotate atmospheric story hint while loading
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setHintIndex((i) => (i + 1) % CHAPTER_LIST.length);
+      setHintIndex((i) => (i + 1) % NIGHT_LIST.length);
     }, 3400);
     return () => window.clearInterval(timer);
   }, []);
 
-  const currentHint = CHAPTER_LIST[hintIndex] ?? CHAPTER_LIST[0];
-  const chapter = CHAPTER_LIST.find((c) => c.id === chapterId) ?? CHAPTER_LIST[0];
+  const currentHint = NIGHT_LIST[hintIndex] ?? NIGHT_LIST[0];
+  const activeNight = getNightMeta(nightId);
 
   return (
     <section className="fixed inset-0 z-30 flex flex-col justify-between overflow-hidden bg-black pt-[max(2rem,env(safe-area-inset-top))] pr-[max(2.25rem,env(safe-area-inset-right))] pb-[max(2rem,env(safe-area-inset-bottom))] pl-[max(2.25rem,env(safe-area-inset-left))] text-[#ece8df]">
       <div className="koji-film-grain pointer-events-none absolute inset-0 opacity-15" />
 
-      {/* Subtle top chapter indicator */}
+      {/* Subtle top NIGHT indicator */}
       <div className="relative z-10 flex items-center justify-between">
         <span className="font-mono text-[11px] tracking-[0.2em] text-[#d93a3a]/90 uppercase">
-          {ja ? `第${chapter.id}章` : `Chapter ${chapter.id}`}
+          {ja ? activeNight.cardJa : activeNight.cardEn}
         </span>
         <span className="font-mono text-[11px] tracking-[0.14em] text-[#ece8df]/42">
           v{STUDIO_INFO.version}
@@ -152,8 +154,8 @@ export function LoadingScreen({ chapterId, language, onLoaded, onCancel }: Loadi
         <h1 className="font-serif text-[clamp(2rem,5vw,3.75rem)] font-normal tracking-[0.08em] text-[#f4f1ea]">
           {STUDIO_INFO.gameTitle}
         </h1>
-        <p className="mt-2 font-serif text-sm tracking-[0.28em] text-[#ece8df]/55">
-          {ja ? chapter.titleJa : chapter.titleEn}
+        <p className="mt-2 font-serif text-sm tracking-[0.22em] text-[#ece8df]/55">
+          {ja ? activeNight.locationJa : activeNight.locationEn}
         </p>
 
         {!errorText ? (
@@ -192,7 +194,7 @@ export function LoadingScreen({ chapterId, language, onLoaded, onCancel }: Loadi
         )}
       </div>
 
-      {/* Bottom rotating story hint */}
+      {/* Bottom rotating atmospheric hint */}
       <div className="relative z-10 mx-auto max-w-xl text-center">
         <p className="font-serif text-xs leading-relaxed tracking-[0.06em] text-[#ece8df]/52 italic sm:text-sm">
           {ja ? currentHint.hintJa : currentHint.hintEn}

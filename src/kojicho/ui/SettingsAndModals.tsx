@@ -1,6 +1,6 @@
 import { X } from 'lucide-react';
 import { KOJICHO_ASSETS, STUDIO_INFO } from '../core/assets';
-import { CHAPTER_LIST, DEFAULT_SETTINGS } from '../core/saveSystem';
+import { DEFAULT_SETTINGS } from '../core/saveSystem';
 import type {
   GameSettings,
   GraphicsQuality,
@@ -330,63 +330,6 @@ export function SettingsModal({
   );
 }
 
-interface ChaptersModalProps {
-  unlocked: number[];
-  language: LanguageCode;
-  onSelectChapter: (chapterId: number) => void;
-  onHover: () => void;
-  onClose: () => void;
-}
-
-export function ChaptersModal({
-  unlocked,
-  language,
-  onSelectChapter,
-  onHover,
-  onClose,
-}: ChaptersModalProps) {
-  const ja = language === 'ja';
-  return (
-    <ModalShell title={ja ? 'チャプター選択' : 'Chapters'} onClose={onClose}>
-      <div className="divide-y divide-[#ece8df]/10">
-        {CHAPTER_LIST.map((ch) => {
-          const isUnlocked = unlocked.includes(ch.id);
-          return (
-            <button
-              key={ch.id}
-              type="button"
-              disabled={!isUnlocked}
-              onPointerEnter={() => {
-                if (isUnlocked) onHover();
-              }}
-              onClick={() => {
-                if (isUnlocked) onSelectChapter(ch.id);
-              }}
-              className={`flex min-h-[56px] w-full items-center justify-between gap-4 py-3 text-left transition-colors ${
-                isUnlocked
-                  ? 'cursor-pointer text-[#ece8df]/90 hover:text-[#f4f1ea]'
-                  : 'cursor-not-allowed text-[#ece8df]/30'
-              }`}
-            >
-              <div className="min-w-0">
-                <p className="font-mono text-[11px] tracking-[0.16em] text-[#d93a3a]/85 uppercase tabular-nums">
-                  {ja ? `第${ch.id}章` : `Chapter ${ch.id}`}
-                </p>
-                <p className="truncate font-serif text-base tracking-[0.06em] sm:text-lg">
-                  {ja ? ch.titleJa : ch.titleEn}
-                </p>
-              </div>
-              <span className="shrink-0 font-mono text-[11px] tracking-[0.14em] uppercase">
-                {isUnlocked ? (ja ? 'プレイ' : 'Play') : ja ? '未解放' : 'Locked'}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </ModalShell>
-  );
-}
-
 interface CreditsModalProps {
   language: LanguageCode;
   onReplayIntro: () => void;
@@ -493,8 +436,8 @@ export function ConfirmOverwriteModal({
     <ModalShell title={ja ? '新規ゲーム' : 'New Game'} onClose={onCancel}>
       <p className="text-sm leading-relaxed text-[#ece8df]/78">
         {ja
-          ? '現在のセーブデータを上書きして最初から始めますか？'
-          : 'Overwrite your current save and start from Chapter 1?'}
+          ? '現在のセーブデータを上書きして第一夜から始めますか？'
+          : 'Overwrite your current progress and begin again from Night 01?'}
       </p>
       <div className="mt-6 flex items-center justify-end gap-3">
         <button

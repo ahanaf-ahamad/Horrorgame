@@ -1,8 +1,9 @@
-import type { ChapterInfo, GameSettings, SaveData } from './types';
+import type { GameSettings, NightId, NightMeta, SaveData } from './types';
 
-const SAVE_KEY = 'kojicho_save_v1';
+const SAVE_KEY = 'kojicho_save_v2';
+const LEGACY_SAVE_KEY = 'kojicho_save_v1';
+const LEGACY_UNLOCKED_KEY = 'kojicho_unlocked_chapters_v1';
 const SETTINGS_KEY = 'kojicho_settings_v1';
-const UNLOCKED_KEY = 'kojicho_unlocked_chapters_v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   graphics: 'medium',
@@ -17,57 +18,85 @@ export const DEFAULT_SETTINGS: GameSettings = {
   language: 'en',
 };
 
-export const CHAPTER_LIST: ChapterInfo[] = [
+export const NIGHT_ORDER: NightId[] = [
+  'night_01',
+  'night_02',
+  'night_03',
+  'night_04',
+  'night_05',
+  'repeat_01',
+  'last_night',
+];
+
+export const NIGHT_LIST: NightMeta[] = [
   {
-    id: 1,
-    titleEn: 'Room 202',
-    titleJa: '二〇二号室',
-    hintEn: 'Every door in this building remembers who locked it.',
-    hintJa: 'この建物の扉は、誰が鍵をかけたかを覚えている。',
+    id: 'night_01',
+    cardEn: 'NIGHT 01',
+    cardJa: '第一夜',
+    locationEn: 'Kōji-chō Apartments — Room 202',
+    locationJa: '工事町アパート — 二〇二号室',
+    hintEn: 'Rain taps the aluminum sash while the hallway bulb settles into a slow hum.',
+    hintJa: 'アルミサッシを叩く雨音の中、廊下の電球が低く鳴り続けている。',
   },
   {
-    id: 2,
-    titleEn: 'The Second Floor',
-    titleJa: '二階の廊下',
-    hintEn: 'Keep the flashlight low near the stairwell landing.',
-    hintJa: '階段の踊り場では懐中電灯を低く保て。',
+    id: 'night_02',
+    cardEn: 'NIGHT 02',
+    cardJa: '第二夜',
+    locationEn: 'Kōji-chō Apartments — Room 202',
+    locationJa: '工事町アパート — 二〇二号室',
+    hintEn: 'Some parcels arrive with a return address no tenant remembers writing.',
+    hintJa: '誰も書いた覚えのない差出人の小包が、玄関先に置かれることがある。',
   },
   {
-    id: 3,
-    titleEn: 'Night Shift Floors',
-    titleJa: '夜勤の階',
-    hintEn: 'Someone still punches the clock after midnight.',
-    hintJa: '真夜中を過ぎても、誰かがタイムカードを押している。',
+    id: 'night_03',
+    cardEn: 'NIGHT 03',
+    cardJa: '第三夜',
+    locationEn: 'Upper Landing — 3F',
+    locationJa: '三階 — 階段踊り場',
+    hintEn: 'Old tatami keeps the shape of weight long after a room goes quiet.',
+    hintJa: '古い畳は、部屋が静まり返った後も重みの跡を長く残している。',
   },
   {
-    id: 4,
-    titleEn: 'Basement Entry',
-    titleJa: '地下への入口',
-    hintEn: 'The concrete smells of rain even two storeys underground.',
-    hintJa: '地下二階でも、コンクリートは雨の匂いがする。',
+    id: 'night_04',
+    cardEn: 'NIGHT 04',
+    cardJa: '第四夜',
+    locationEn: 'Kōji-chō Street — Konbini',
+    locationJa: '工事町通り — コンビニ',
+    hintEn: 'Paper receipts fade slowly in damp jacket pockets.',
+    hintJa: '湿った上着のポケットの中で、レシートの印字は少しずつ薄れていく。',
   },
   {
-    id: 5,
-    titleEn: 'The Lower Lab',
-    titleJa: '地下研究室',
-    hintEn: 'Not every room was drawn on the landlord’s floor plan.',
-    hintJa: '大家の間取り図に描かれていない部屋がある。',
+    id: 'night_05',
+    cardEn: 'NIGHT 05',
+    cardJa: '第五夜',
+    locationEn: 'Sub-Level Corridor',
+    locationJa: '地下通路',
+    hintEn: 'Concrete holds the chill of six winters below the stairwell.',
+    hintJa: '階段の下のコンクリートには、六年分の冬の冷気が染みついている。',
   },
   {
-    id: 6,
-    titleEn: 'The Last Log',
-    titleJa: '最後の記録',
-    hintEn: 'Listen closely before opening the steel door.',
-    hintJa: '鉄扉を開ける前に、よく耳を澄ませ。',
+    id: 'repeat_01',
+    cardEn: 'NIGHT 01',
+    cardJa: '第一夜',
+    locationEn: 'Kōji-chō Apartments — Room 202',
+    locationJa: '工事町アパート — 二〇二号室',
+    hintEn: 'Every floorboard answers in the exact order your shoes expect.',
+    hintJa: 'すべての床板が、靴の記憶している順番通りに軋む。',
   },
   {
-    id: 7,
-    titleEn: 'Before Morning',
-    titleJa: '夜明け前',
-    hintEn: 'The signal only holds on the upper landing.',
-    hintJa: '電波が届くのは上の踊り場だけだ。',
+    id: 'last_night',
+    cardEn: 'LAST NIGHT',
+    cardJa: '最後の夜',
+    locationEn: 'Kōji-chō Apartments',
+    locationJa: '工事町アパート',
+    hintEn: 'There is no fourth floor on the stairwell placard.',
+    hintJa: '階段の案内板に四階の表記はない。',
   },
 ];
+
+export function getNightMeta(nightId: NightId): NightMeta {
+  return NIGHT_LIST.find((n) => n.id === nightId) ?? NIGHT_LIST[0];
+}
 
 function safeGetItem(key: string): string | null {
   try {
@@ -85,9 +114,26 @@ function safeSetItem(key: string, value: string): void {
   }
 }
 
+function safeRemoveItem(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Ignore storage restrictions
+  }
+}
+
 function clamp(n: number, min: number, max: number): number {
   if (!Number.isFinite(n)) return min;
   return Math.max(min, Math.min(max, n));
+}
+
+function isNightId(value: unknown): value is NightId {
+  return typeof value === 'string' && NIGHT_ORDER.includes(value as NightId);
+}
+
+function mapLegacyChapterToNight(chapterId: number): NightId {
+  const index = clamp(Math.floor(chapterId) - 1, 0, NIGHT_ORDER.length - 1);
+  return NIGHT_ORDER[index] ?? 'night_01';
 }
 
 export function loadSettings(): GameSettings {
@@ -129,17 +175,98 @@ export function saveSettings(settings: GameSettings): void {
   safeSetItem(SETTINGS_KEY, JSON.stringify(settings));
 }
 
+interface LegacySaveV1 {
+  version?: number;
+  chapterId?: number;
+  updatedAt?: string;
+}
+
+/**
+ * Migrates any legacy `kojicho_save_v1` / chapter-unlock keys into the Night + Task v2 schema,
+ * removing obsolete chapter keys from storage once converted.
+ */
+function migrateLegacySave(): SaveData | null {
+  const rawV1 = safeGetItem(LEGACY_SAVE_KEY);
+  let migrated: SaveData | null = null;
+
+  if (rawV1) {
+    try {
+      const parsed = JSON.parse(rawV1) as LegacySaveV1;
+      if (typeof parsed.chapterId === 'number' && Number.isFinite(parsed.chapterId)) {
+        const nightId = mapLegacyChapterToNight(parsed.chapterId);
+        migrated = {
+          version: 2,
+          nightId,
+          taskIndex: 0,
+          completedTasks: [],
+          discoveredClues: [],
+          introSeen: parsed.chapterId > 1,
+          updatedAt:
+            typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+        };
+      }
+    } catch {
+      // Corrupt legacy save ignored cleanly
+    }
+  } else {
+    const rawUnlocked = safeGetItem(LEGACY_UNLOCKED_KEY);
+    if (rawUnlocked) {
+      try {
+        const list = JSON.parse(rawUnlocked);
+        if (Array.isArray(list)) {
+          const highest = list.reduce<number>(
+            (acc, val) => (typeof val === 'number' && val > acc ? val : acc),
+            1,
+          );
+          if (highest > 1) {
+            migrated = {
+              version: 2,
+              nightId: mapLegacyChapterToNight(highest),
+              taskIndex: 0,
+              completedTasks: [],
+              discoveredClues: [],
+              introSeen: true,
+              updatedAt: new Date().toISOString(),
+            };
+          }
+        }
+      } catch {
+        // Ignore corrupt legacy unlock key
+      }
+    }
+  }
+
+  if (migrated) {
+    safeSetItem(SAVE_KEY, JSON.stringify(migrated));
+  }
+  safeRemoveItem(LEGACY_SAVE_KEY);
+  safeRemoveItem(LEGACY_UNLOCKED_KEY);
+  return migrated;
+}
+
 export function loadSave(): SaveData | null {
   const raw = safeGetItem(SAVE_KEY);
-  if (!raw) return null;
+  if (!raw) {
+    return migrateLegacySave();
+  }
   try {
     const parsed = JSON.parse(raw) as Partial<SaveData>;
-    if (typeof parsed.chapterId !== 'number' || parsed.chapterId < 1 || parsed.chapterId > 7) {
+    if (!isNightId(parsed.nightId)) {
       return null;
     }
+    const completedTasks = Array.isArray(parsed.completedTasks)
+      ? parsed.completedTasks.filter((t): t is string => typeof t === 'string')
+      : [];
+    const discoveredClues = Array.isArray(parsed.discoveredClues)
+      ? parsed.discoveredClues.filter((c): c is string => typeof c === 'string')
+      : [];
     return {
-      version: 1,
-      chapterId: Math.floor(parsed.chapterId),
+      version: 2,
+      nightId: parsed.nightId,
+      taskIndex: Math.max(0, Math.floor(Number(parsed.taskIndex ?? 0))),
+      completedTasks: Array.from(new Set(completedTasks)),
+      discoveredClues: Array.from(new Set(discoveredClues)),
+      introSeen: Boolean(parsed.introSeen),
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
     };
   } catch {
@@ -151,55 +278,64 @@ export function hasSave(): boolean {
   return loadSave() !== null;
 }
 
-export function writeSave(chapterId: number): SaveData {
+export function createInitialSave(): SaveData {
+  return {
+    version: 2,
+    nightId: 'night_01',
+    taskIndex: 0,
+    completedTasks: [],
+    discoveredClues: [],
+    introSeen: false,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function writeSave(save: Partial<SaveData> & { nightId: NightId }): SaveData {
+  const prev = loadSave();
   const data: SaveData = {
-    version: 1,
-    chapterId: clamp(Math.floor(chapterId), 1, CHAPTER_LIST.length),
+    version: 2,
+    nightId: save.nightId,
+    taskIndex: Math.max(0, Math.floor(save.taskIndex ?? 0)),
+    completedTasks: Array.from(new Set(save.completedTasks ?? [])),
+    discoveredClues: Array.from(new Set(save.discoveredClues ?? prev?.discoveredClues ?? [])),
+    introSeen: save.introSeen ?? prev?.introSeen ?? true,
     updatedAt: new Date().toISOString(),
   };
   safeSetItem(SAVE_KEY, JSON.stringify(data));
-  unlockChapter(data.chapterId);
+  safeRemoveItem(LEGACY_SAVE_KEY);
+  safeRemoveItem(LEGACY_UNLOCKED_KEY);
   return data;
+}
+
+export function saveTaskProgress(
+  nightId: NightId,
+  taskId: string,
+  nextTaskIndex: number,
+  newClue?: string,
+): SaveData {
+  const current = loadSave() ?? createInitialSave();
+  const isSameNight = current.nightId === nightId;
+  const completedTasks = isSameNight ? [...current.completedTasks] : [];
+  if (!completedTasks.includes(taskId)) completedTasks.push(taskId);
+
+  const discoveredClues = [...current.discoveredClues];
+  if (newClue && !discoveredClues.includes(newClue)) discoveredClues.push(newClue);
+
+  return writeSave({
+    nightId,
+    taskIndex: nextTaskIndex,
+    completedTasks,
+    discoveredClues,
+    introSeen: true,
+  });
 }
 
 export function resetSaveForNewGame(): SaveData {
-  const data: SaveData = {
-    version: 1,
-    chapterId: 1,
-    updatedAt: new Date().toISOString(),
-  };
-  safeSetItem(SAVE_KEY, JSON.stringify(data));
-  const unlocked = getUnlockedChapters();
-  if (!unlocked.includes(1)) {
-    safeSetItem(UNLOCKED_KEY, JSON.stringify([1, ...unlocked]));
-  }
-  return data;
-}
-
-export function getUnlockedChapters(): number[] {
-  const raw = safeGetItem(UNLOCKED_KEY);
-  if (!raw) return [1];
-  try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [1];
-    const valid = parsed
-      .filter((id): id is number => typeof id === 'number' && id >= 1 && id <= CHAPTER_LIST.length)
-      .map((id) => Math.floor(id));
-    if (!valid.includes(1)) valid.unshift(1);
-    return Array.from(new Set(valid)).sort((a, b) => a - b);
-  } catch {
-    return [1];
-  }
-}
-
-export function unlockChapter(chapterId: number): void {
-  const id = clamp(Math.floor(chapterId), 1, CHAPTER_LIST.length);
-  const current = getUnlockedChapters();
-  if (!current.includes(id)) {
-    current.push(id);
-    current.sort((a, b) => a - b);
-    safeSetItem(UNLOCKED_KEY, JSON.stringify(current));
-  }
+  const fresh = createInitialSave();
+  safeSetItem(SAVE_KEY, JSON.stringify(fresh));
+  safeRemoveItem(LEGACY_SAVE_KEY);
+  safeRemoveItem(LEGACY_UNLOCKED_KEY);
+  return fresh;
 }
 
 interface NativeWrapperWindow extends Window {
