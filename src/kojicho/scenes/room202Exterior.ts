@@ -25,19 +25,25 @@ function makeWetRoadPBR(maxAniso: number): {
   for (let y = 0; y < s; y++) {
     for (let x = 0; x < s; x++) {
       const i = (y * s + x) * 4;
-      const g = Math.random();
-      const puddle = Math.sin(x * 0.045) * Math.cos(y * 0.055) + Math.sin((x + y) * 0.028) * 0.5;
-      const wet = puddle > 0.32 ? 1 : 0;
-      const base = wet ? 15 + g * 8 : 26 + g * 18;
+      const g = Math.sin(x * 0.65) * Math.cos(y * 0.65) * 0.5 + 0.5;
+      const fine = (Math.random() - 0.5) * 5;
+      const puddleRaw =
+        Math.sin(x * 0.024) * Math.cos(y * 0.032) * 0.65 +
+        Math.sin((x + y) * 0.015) * 0.45 +
+        Math.cos((x - y * 0.7) * 0.02) * 0.25;
+      // Smooth transition from damp asphalt to shallow mirror-like rain puddle
+      const wet = Math.max(0, Math.min(1, (puddleRaw - 0.18) * 1.45));
+      const dampBase = 24 + g * 8 + fine * 0.5;
+      const base = dampBase * (1 - wet) + (14 + fine * 0.2) * wet;
       colImg.data[i] = Math.round(base);
       colImg.data[i + 1] = Math.round(base + 2);
       colImg.data[i + 2] = Math.round(base + 5);
       colImg.data[i + 3] = 255;
 
-      const rv = Math.round((wet ? 0.07 : 0.62 + g * 0.14) * 255);
+      const rv = Math.round((0.58 * (1 - wet) + 0.11 * wet + g * 0.05) * 255);
       rghImg.data[i] = rghImg.data[i + 1] = rghImg.data[i + 2] = rv;
       rghImg.data[i + 3] = 255;
-      h[y * s + x] = wet ? 0.2 : 0.35 + g * 0.45;
+      h[y * s + x] = (0.42 + g * 0.12) * (1 - wet) + 0.25 * wet;
     }
   }
   colCtx.putImageData(colImg, 0, 0);
@@ -472,7 +478,7 @@ export function buildRoom202Exterior(
       map: facadePBR.map,
       roughnessMap: facadePBR.roughnessMap,
       normalMap: facadePBR.normalMap,
-      normalScale: new THREE.Vector2(1.75, 1.75),
+      normalScale: new THREE.Vector2(0.88, 0.88),
       roughness: 1.0,
       metalness: 0.08,
     }),
@@ -578,11 +584,15 @@ export function buildRoom202Exterior(
     { x: 45.0, z: -23.5, w: 11.0, h: 13.8, d: 6.4, floors: 4, cols: 4 },
     { x: -45.5, z: -23.2, w: 10.6, h: 14.8, d: 6.4, floors: 4, cols: 4 },
 
-    // Flanking side-street apartments closing left (-X) and right (+X) balcony views!
-    { x: -16.5, z: -4.2, w: 8.8, h: 13.5, d: 6.4, floors: 4, cols: 3, rotY: Math.PI / 2 },
-    { x: -26.0, z: -10.5, w: 10.4, h: 15.2, d: 6.2, floors: 5, cols: 4, rotY: Math.PI / 2 },
-    { x: 16.2, z: -4.0, w: 8.6, h: 14.4, d: 6.4, floors: 4, cols: 3, rotY: -Math.PI / 2 },
-    { x: 25.8, z: -10.5, w: 10.2, h: 15.8, d: 6.2, floors: 5, cols: 4, rotY: -Math.PI / 2 },
+    // Flanking side-street apartments closing left (-X) and right (+X) balcony views COMPLETELY!
+    { x: -16.5, z: -4.2, w: 9.2, h: 14.5, d: 6.4, floors: 4, cols: 3, rotY: Math.PI / 2 },
+    { x: -16.5, z: 5.4, w: 9.4, h: 15.2, d: 6.4, floors: 5, cols: 3, rotY: Math.PI / 2 },
+    { x: -26.0, z: -10.5, w: 10.6, h: 15.6, d: 6.4, floors: 5, cols: 4, rotY: Math.PI / 2 },
+    { x: -26.0, z: 0.6, w: 10.4, h: 14.8, d: 6.4, floors: 4, cols: 4, rotY: Math.PI / 2 },
+    { x: 16.2, z: -4.0, w: 9.2, h: 14.8, d: 6.4, floors: 4, cols: 3, rotY: -Math.PI / 2 },
+    { x: 16.2, z: 5.4, w: 9.4, h: 15.6, d: 6.4, floors: 5, cols: 3, rotY: -Math.PI / 2 },
+    { x: 25.8, z: -10.5, w: 10.4, h: 16.0, d: 6.4, floors: 5, cols: 4, rotY: -Math.PI / 2 },
+    { x: 25.8, z: 0.8, w: 10.2, h: 15.0, d: 6.4, floors: 4, cols: 4, rotY: -Math.PI / 2 },
 
     // Second depth row (fills every gap between front buildings!)
     { x: -30.5, z: -34.5, w: 12.2, h: 20.4, d: 7.4, floors: 6, cols: 4 },
@@ -593,6 +603,15 @@ export function buildRoom202Exterior(
     { x: 40.5, z: -35.0, w: 12.8, h: 22.0, d: 7.4, floors: 6, cols: 4 },
     { x: -44.2, z: -35.2, w: 12.6, h: 21.2, d: 7.4, floors: 6, cols: 4 },
   ];
+
+  // Adjacent wing extensions of Room 202's own apartment block (strictly OUTSIDE X -4.35..+2.15!)
+  for (const [wx, ww] of [[-9.1, 9.2], [6.9, 9.2]] as Array<[number, number]>) {
+    const wing = new THREE.Mesh(track(new THREE.BoxGeometry(ww, 12.2, 8.2)), facadeMat);
+    wing.position.set(wx, streetY + 6.1, 1.7);
+    const wingParapet = new THREE.Mesh(track(new THREE.BoxGeometry(ww, 1.12, 1.78)), curbMat);
+    wingParapet.position.set(wx, balconyY + 0.52, -3.28);
+    scene.add(wing, wingParapet);
+  }
 
   const colDark = new THREE.Color('#132232');
   const colWarm = new THREE.Color('#e0ae66');
@@ -719,8 +738,12 @@ export function buildRoom202Exterior(
     [62, -44, 16, 30],
     [-56, -24, 14, 22],
     [56, -24, 14, 24],
-    [-38, -2, 14, 18],
+    [-38, -2, 14, 20],
     [38, -2, 14, 20],
+    [-40, 12, 18, 22],
+    [40, 12, 18, 22],
+    [-22, 16, 16, 18],
+    [22, 16, 16, 18],
   ];
   for (const [sx, sz, sw, sh] of skylineSpecs) {
     const sb = new THREE.Mesh(track(new THREE.BoxGeometry(sw, sh, 9)), skylineMat);
@@ -732,8 +755,9 @@ export function buildRoom202Exterior(
   farBeacon.position.set(-3.2, streetY + 24.4, -35.8);
   scene.add(farBeacon);
 
-  // ---- 7. GPU-Instanced Rain Streaks & Balcony Puddle Splash Rings ----
-  const RAIN_COUNT = 260;
+  // ---- 7. GPU-Instanced Rain Streaks (strictly OUTSIDE the covered balcony roof overhang!) ----
+  const roofSafeZ = balconyMinZ - 0.34;
+  const RAIN_COUNT = 180;
   const rainMesh = new THREE.InstancedMesh(
     track(new THREE.PlaneGeometry(0.013, 0.72)),
     track(new THREE.MeshBasicMaterial({ color: '#9ec0db', transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide })),
@@ -743,16 +767,22 @@ export function buildRoom202Exterior(
   scene.add(rainMesh);
   const rainSeeds = new Float32Array(RAIN_COUNT * 4);
   for (let i = 0; i < RAIN_COUNT; i++) {
-    rainSeeds[i * 4] = -8.5 + Math.random() * 17.0;
+    const rx = -9.5 + Math.random() * 19.0;
+    let rz = roofSafeZ - Math.random() * 13.5;
+    if (rx > balconyMinX - 0.3 && rx < balconyMaxX + 0.3 && rz > roofSafeZ) {
+      rz = roofSafeZ - 0.15 - Math.random() * 4.0;
+    }
+    rainSeeds[i * 4] = rx;
     rainSeeds[i * 4 + 1] = -3.0 + Math.random() * 11.5;
-    rainSeeds[i * 4 + 2] = balconyMaxZ - 0.15 - Math.random() * 13.0;
-    rainSeeds[i * 4 + 3] = 10.0 + Math.random() * 5.0;
+    rainSeeds[i * 4 + 2] = rz;
+    rainSeeds[i * 4 + 3] = 10.5 + Math.random() * 4.8;
   }
 
-  const SPLASH_COUNT = 24;
+  // Wet wind-blown splash ripples ONLY along the exposed outer edge of the balcony parapet ledge
+  const SPLASH_COUNT = 12;
   const splashMesh = new THREE.InstancedMesh(
-    track(new THREE.RingGeometry(0.04, 0.065, 12)),
-    track(new THREE.MeshBasicMaterial({ color: '#a8cbe0', transparent: true, opacity: 0.36, depthWrite: false, side: THREE.DoubleSide })),
+    track(new THREE.RingGeometry(0.032, 0.052, 10)),
+    track(new THREE.MeshBasicMaterial({ color: '#a8cbe0', transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide })),
     SPLASH_COUNT,
   );
   splashMesh.frustumCulled = false;
@@ -760,7 +790,7 @@ export function buildRoom202Exterior(
   const splashData = new Float32Array(SPLASH_COUNT * 3);
   for (let i = 0; i < SPLASH_COUNT; i++) {
     splashData[i * 3] = balconyMinX + 0.25 + Math.random() * (balconyMaxX - balconyMinX - 0.5);
-    splashData[i * 3 + 1] = balconyMinZ + 0.25 + Math.random() * (balconyMaxZ - balconyMinZ - 0.5);
+    splashData[i * 3 + 1] = balconyMinZ + 0.08 + Math.random() * 0.22;
     splashData[i * 3 + 2] = Math.random();
   }
 
@@ -779,10 +809,16 @@ export function buildRoom202Exterior(
       beaconMat.color.setHex(Math.sin(simTime * 2.8) > 0.35 ? 0xff2b2b : 0x3b0b0b);
 
       for (let i = 0; i < RAIN_COUNT; i++) {
+        let rx = rainSeeds[i * 4];
         let ry = rainSeeds[i * 4 + 1] - rainSeeds[i * 4 + 3] * dt;
+        const rz = rainSeeds[i * 4 + 2];
         if (ry < -3.6) ry = 8.4;
+        // Double-safety clip: never allow rain under the covered balcony roof slab
+        if (rx > balconyMinX - 0.25 && rx < balconyMaxX + 0.25 && rz > roofSafeZ) {
+          rx = balconyMaxX + 0.65;
+        }
         rainSeeds[i * 4 + 1] = ry;
-        dummy.position.set(rainSeeds[i * 4], ry, rainSeeds[i * 4 + 2]);
+        dummy.position.set(rx, ry, rz);
         dummy.rotation.set(0, camYaw, 0.085);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
@@ -794,11 +830,11 @@ export function buildRoom202Exterior(
         let p = splashData[i * 3 + 2] + dt * 1.45;
         if (p >= 1) {
           p -= 1;
-          splashData[i * 3] = balconyMinX + 0.2 + Math.random() * (balconyMaxX - balconyMinX - 0.4);
-          splashData[i * 3 + 1] = balconyMinZ + 0.2 + Math.random() * (balconyMaxZ - balconyMinZ - 0.4);
+          splashData[i * 3] = balconyMinX + 0.25 + Math.random() * (balconyMaxX - balconyMinX - 0.5);
+          splashData[i * 3 + 1] = balconyMinZ + 0.08 + Math.random() * 0.22;
         }
         splashData[i * 3 + 2] = p;
-        const sc = 0.5 + p * 2.4;
+        const sc = 0.45 + p * 1.8;
         dummy.position.set(splashData[i * 3], balconyY + 0.008, splashData[i * 3 + 1]);
         dummy.rotation.set(-Math.PI / 2, 0, 0);
         dummy.scale.set(sc, sc, 1);

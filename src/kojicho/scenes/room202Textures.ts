@@ -212,45 +212,45 @@ export function makeWallpaperPBR(maxAniso: number, rx = 3, ry = 1.5, seed = 4111
       const u = x / size;
       const idx = (y * size + x) * 4;
 
-      const weave = Math.sin(x * 1.35) * Math.sin(y * 1.35) * 0.5 + 0.5;
-      const stain = fbm(u, v, 4, 4, seed);
-      const streak = fbm(u, v * 0.25, 18, 3, seed + 29);
-      const peel = clamp01((fbm(u, v, 6, 3, seed + 193) - 0.68) * 5.0);
-      const seam = x % 256 < 3 ? 1 : 0;
-      const grain = hash2(x, y, size, seed + 101) - 0.5;
+      const weave = Math.sin(x * 0.72) * Math.sin(y * 0.72) * 0.5 + 0.5;
+      const stain = fbm(u, v, 4, 3, seed);
+      const streak = fbm(u, v * 0.25, 14, 2, seed + 29);
+      const peel = clamp01((fbm(u, v, 6, 2, seed + 193) - 0.74) * 4.0);
+      const seam = x % 256 < 2 ? 1 : 0;
+      const grain = (hash2(x, y, size, seed + 101) - 0.5) * 0.6;
 
-      const dampMask = clamp01((dampTop * 0.95 + dampBot * 0.7) * (0.4 + streak * 1.05));
-      const mildew = clamp01((dampMask - 0.38) * 1.9 * stain);
-      const grime = clamp01((stain - 0.36) * 1.55) * 0.55 + dampMask * 0.55;
+      const dampMask = clamp01((dampTop * 0.65 + dampBot * 0.5) * (0.35 + streak * 0.85));
+      const mildew = clamp01((dampMask - 0.42) * 1.45 * stain);
+      const grime = clamp01((stain - 0.38) * 1.25) * 0.38 + dampMask * 0.4;
 
-      let r = 82 + weave * 7 + grain * 10 - seam * 22;
-      let g = 79 + weave * 7 + grain * 10 - seam * 22;
-      let b = 68 + weave * 5 + grain * 8 - seam * 18;
+      let r = 128 + weave * 5 + grain * 6 - seam * 18;
+      let g = 122 + weave * 5 + grain * 6 - seam * 18;
+      let b = 108 + weave * 4 + grain * 5 - seam * 15;
 
-      r = lerp(r, 34, grime);
-      g = lerp(g, 31, grime);
-      b = lerp(b, 26, grime);
+      r = lerp(r, 64, grime);
+      g = lerp(g, 58, grime);
+      b = lerp(b, 48, grime);
 
-      // Dark mold speckles
-      r = lerp(r, 15, mildew * 0.78);
-      g = lerp(g, 18, mildew * 0.78);
-      b = lerp(b, 14, mildew * 0.78);
+      // Subtle damp age speckles
+      r = lerp(r, 34, mildew * 0.52);
+      g = lerp(g, 36, mildew * 0.52);
+      b = lerp(b, 30, mildew * 0.52);
 
-      // Exposed grey plaster under small peeling spots
-      r = lerp(r, 48, peel * 0.6);
-      g = lerp(g, 46, peel * 0.6);
-      b = lerp(b, 42, peel * 0.6);
+      // Exposed pale plaster under tiny peeling spots
+      r = lerp(r, 82, peel * 0.45);
+      g = lerp(g, 79, peel * 0.45);
+      b = lerp(b, 72, peel * 0.45);
 
       colImg.data[idx] = Math.round(clamp01(r / 255) * 255);
       colImg.data[idx + 1] = Math.round(clamp01(g / 255) * 255);
       colImg.data[idx + 2] = Math.round(clamp01(b / 255) * 255);
       colImg.data[idx + 3] = 255;
 
-      const rough = lerp(0.92, 0.44, dampMask * 0.72 + mildew * 0.25);
+      const rough = lerp(0.94, 0.72, dampMask * 0.45 + mildew * 0.15);
       const rv = Math.round(clamp01(rough) * 255);
       rghImg.data[idx] = rghImg.data[idx + 1] = rghImg.data[idx + 2] = rv;
       rghImg.data[idx + 3] = 255;
-      h[y * size + x] = clamp01(0.5 + weave * 0.22 + grain * 0.14 - seam * 0.35 - peel * 0.3);
+      h[y * size + x] = clamp01(0.5 + weave * 0.06 + grain * 0.04 - seam * 0.16 - peel * 0.12);
     }
   }
 
@@ -259,7 +259,7 @@ export function makeWallpaperPBR(maxAniso: number, rx = 3, ry = 1.5, seed = 4111
   return {
     map: makeTex(colC, maxAniso, rx, ry, true),
     roughnessMap: makeTex(rghC, maxAniso, rx, ry, false),
-    normalMap: heightToNormal(h, size, 2.35, maxAniso, rx, ry),
+    normalMap: heightToNormal(h, size, 0.75, maxAniso, rx, ry),
   };
 }
 
@@ -287,31 +287,31 @@ export function makeCeilingPBR(maxAniso: number, rx = 3, ry = 3, seed = 6201): P
 
       const seam = sx < 2 || sy < 2 ? 1 : 0;
       const speck = hash2(x, y, size, seed);
-      const pinhole = speck > 0.96 ? 1 : 0;
-      const leak = fbm(u, v, 3, 4, seed + 55);
-      const leakRing = clamp01((leak - 0.5) * 3.2);
-      const mold = clamp01((leak - 0.65) * 4.0);
+      const pinhole = speck > 0.985 ? 1 : 0;
+      const leak = fbm(u, v, 3, 3, seed + 55);
+      const leakRing = clamp01((leak - 0.54) * 2.6);
+      const mold = clamp01((leak - 0.72) * 3.0);
 
-      let r = 68 - seam * 30 - pinhole * 28;
-      let g = 66 - seam * 30 - pinhole * 28;
-      let b = 60 - seam * 26 - pinhole * 24;
+      let r = 108 - seam * 26 - pinhole * 14 + (speck - 0.5) * 5;
+      let g = 104 - seam * 26 - pinhole * 14 + (speck - 0.5) * 5;
+      let b = 94 - seam * 22 - pinhole * 12 + (speck - 0.5) * 4;
 
-      r = lerp(r, 38, leakRing * 0.68);
-      g = lerp(g, 31, leakRing * 0.68);
-      b = lerp(b, 22, leakRing * 0.68);
-      r = lerp(r, 14, mold * 0.72);
-      g = lerp(g, 15, mold * 0.72);
-      b = lerp(b, 12, mold * 0.72);
+      r = lerp(r, 64, leakRing * 0.5);
+      g = lerp(g, 54, leakRing * 0.5);
+      b = lerp(b, 42, leakRing * 0.5);
+      r = lerp(r, 34, mold * 0.5);
+      g = lerp(g, 34, mold * 0.5);
+      b = lerp(b, 28, mold * 0.5);
 
       colImg.data[idx] = Math.round(clamp01(r / 255) * 255);
       colImg.data[idx + 1] = Math.round(clamp01(g / 255) * 255);
       colImg.data[idx + 2] = Math.round(clamp01(b / 255) * 255);
       colImg.data[idx + 3] = 255;
 
-      const rv = Math.round(clamp01(0.95 - leakRing * 0.22) * 255);
+      const rv = Math.round(clamp01(0.95 - leakRing * 0.08) * 255);
       rghImg.data[idx] = rghImg.data[idx + 1] = rghImg.data[idx + 2] = rv;
       rghImg.data[idx + 3] = 255;
-      h[y * size + x] = clamp01(0.55 - seam * 0.36 - pinhole * 0.3 + (speck - 0.5) * 0.1);
+      h[y * size + x] = clamp01(0.55 - seam * 0.22 - pinhole * 0.08 + (speck - 0.5) * 0.03);
     }
   }
 
@@ -320,7 +320,7 @@ export function makeCeilingPBR(maxAniso: number, rx = 3, ry = 3, seed = 6201): P
   return {
     map: makeTex(colC, maxAniso, rx, ry, true),
     roughnessMap: makeTex(rghC, maxAniso, rx, ry, false),
-    normalMap: heightToNormal(h, size, 2.0, maxAniso, rx, ry),
+    normalMap: heightToNormal(h, size, 0.72, maxAniso, rx, ry),
   };
 }
 
@@ -375,66 +375,71 @@ export function makeWoodTrimPBR(maxAniso: number, rx = 2, ry = 1, seed = 7103): 
 }
 
 /**
- * Aged yellowed Japanese fusuma sliding door with damp bottom stain, frayed cedar border & torn speck.
+ * High-detail 512x768 Japanese fusuma sliding door with woven washi paper fibers, mica flecks & cedar border.
  */
 export function makeFusumaTexture(): THREE.CanvasTexture {
-  const w = 256;
-  const h = 384;
+  const w = 512;
+  const h = 768;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
   const ctx = c.getContext('2d')!;
   const rand = seededRandom(20209);
 
-  ctx.fillStyle = '#1b130d';
+  // Dark lacquered hinoki wood border frame
+  ctx.fillStyle = '#241a12';
   ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = 'rgba(130, 102, 74, 0.25)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(18, 18, w - 36, h - 36);
 
+  // Warm layered cream-taupe washi paper panel
   const g = ctx.createLinearGradient(0, 0, 0, h);
-  g.addColorStop(0, '#5a5343');
-  g.addColorStop(0.5, '#6d6552');
-  g.addColorStop(0.84, '#4c4536');
-  g.addColorStop(1, '#262119');
+  g.addColorStop(0, '#c6bba2');
+  g.addColorStop(0.5, '#d4cab2');
+  g.addColorStop(0.84, '#b8ad94');
+  g.addColorStop(1, '#8c806a');
   ctx.fillStyle = g;
-  ctx.fillRect(11, 11, w - 22, h - 22);
+  ctx.fillRect(20, 20, w - 40, h - 40);
 
-  // Subtle faded ink mist mountain
-  ctx.fillStyle = 'rgba(32, 34, 30, 0.35)';
+  // Soft ink-wash mountain & mist clouds along lower third
+  const mist = ctx.createLinearGradient(0, h * 0.56, 0, h - 20);
+  mist.addColorStop(0, 'rgba(64, 68, 62, 0.04)');
+  mist.addColorStop(0.45, 'rgba(54, 58, 52, 0.22)');
+  mist.addColorStop(1, 'rgba(42, 44, 40, 0.34)');
+  ctx.fillStyle = mist;
   ctx.beginPath();
-  ctx.moveTo(11, h * 0.72);
-  ctx.quadraticCurveTo(w * 0.35, h * 0.59, w * 0.65, h * 0.68);
-  ctx.quadraticCurveTo(w * 0.85, h * 0.74, w - 11, h * 0.65);
-  ctx.lineTo(w - 11, h - 11);
-  ctx.lineTo(11, h - 11);
+  ctx.moveTo(20, h * 0.72);
+  ctx.quadraticCurveTo(w * 0.34, h * 0.61, w * 0.64, h * 0.68);
+  ctx.quadraticCurveTo(w * 0.85, h * 0.73, w - 20, h * 0.66);
+  ctx.lineTo(w - 20, h - 20);
+  ctx.lineTo(20, h - 20);
   ctx.closePath();
   ctx.fill();
 
-  // Damp handprints / grime blotches near pull height
-  for (let i = 0; i < 6; i++) {
-    const bx = 26 + rand() * 55;
-    const by = h * 0.44 + rand() * 75;
-    const rad = 18 + rand() * 28;
-    const bg = ctx.createRadialGradient(bx, by, 2, bx, by, rad);
-    bg.addColorStop(0, 'rgba(20, 16, 12, 0.24)');
-    bg.addColorStop(1, 'rgba(20, 16, 12, 0)');
-    ctx.fillStyle = bg;
-    ctx.fillRect(bx - rad, by - rad, rad * 2, rad * 2);
+  // Delicate translucent washi silk fibers & subtle silver/gold mica flecks
+  for (let i = 0; i < 420; i++) {
+    const fx = 24 + rand() * (w - 48);
+    const fy = 24 + rand() * (h - 48);
+    const ang = rand() * Math.PI;
+    const len = 8 + rand() * 22;
+    ctx.strokeStyle = rand() > 0.45 ? 'rgba(248, 242, 226, 0.24)' : 'rgba(92, 82, 66, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(fx, fy);
+    ctx.lineTo(fx + Math.cos(ang) * len, fy + Math.sin(ang) * len);
+    ctx.stroke();
   }
-
-  for (let i = 0; i < 2200; i++) {
-    ctx.fillStyle = rand() > 0.5 ? 'rgba(18,14,10,0.09)' : 'rgba(160,148,122,0.06)';
-    ctx.fillRect(11 + rand() * (w - 22), 11 + rand() * (h - 22), 2, 2);
+  for (let i = 0; i < 95; i++) {
+    ctx.fillStyle = rand() > 0.35 ? 'rgba(218, 206, 174, 0.4)' : 'rgba(184, 162, 112, 0.28)';
+    ctx.fillRect(26 + rand() * (w - 52), 26 + rand() * (h - 52), 3 + rand() * 4, 2 + rand() * 4);
   }
-
-  // Dark recessed finger pull (`引き手`)
-  const px = 42;
-  const py = Math.round(h * 0.52);
-  ctx.fillStyle = '#0e0b09';
-  ctx.beginPath();
-  ctx.arc(px, py, 12, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = '#3b3024';
-  ctx.lineWidth = 2.5;
-  ctx.stroke();
+  // Subtle damp aging vignette along bottom hem
+  const botGrad = ctx.createLinearGradient(0, h - 140, 0, h - 20);
+  botGrad.addColorStop(0, 'rgba(32, 26, 18, 0)');
+  botGrad.addColorStop(1, 'rgba(28, 22, 16, 0.28)');
+  ctx.fillStyle = botGrad;
+  ctx.fillRect(20, h - 140, w - 40, 120);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -519,29 +524,31 @@ export function makeInteriorTilePBR(
       const col = Math.floor(x / step);
       const px = x - col * step;
       const idx = (y * size + x) * 4;
-      const grout = px < 2 || px > step - 2 || py < 2 || py > step - 2 ? 1 : 0;
-      const varT = (hash2(col, row, cells, seed) - 0.5) * 18;
+      const distEdge = Math.min(px, step - px, py, step - py);
+      const grout = distEdge < 1.8 ? 1 : 0;
+      const bevel = clamp01((distEdge - 1.8) / 4.2);
+      const varT = (hash2(col, row, cells, seed) - 0.5) * 12;
       const grime = fbm(u, v, 5, 3, seed + 31);
-      const streak = fbm(u, v * 0.25, 14, 2, seed + 77);
-      const mildew = clamp01((streak * grime - 0.28) * 3.0);
+      const streak = fbm(u, v * 0.25, 10, 2, seed + 77);
+      const mildew = clamp01((streak * grime - 0.34) * 2.2);
 
       if (grout) {
-        colImg.data[idx] = Math.round(clamp01((16 + grime * 10) / 255) * 255);
-        colImg.data[idx + 1] = Math.round(clamp01((20 + grime * 9) / 255) * 255);
-        colImg.data[idx + 2] = Math.round(clamp01((18 + grime * 8) / 255) * 255);
+        colImg.data[idx] = Math.round(clamp01((46 + grime * 10) / 255) * 255);
+        colImg.data[idx + 1] = Math.round(clamp01((50 + grime * 10) / 255) * 255);
+        colImg.data[idx + 2] = Math.round(clamp01((48 + grime * 9) / 255) * 255);
       } else {
-        const d = (1 - grime * 0.34) * (1 - mildew * 0.45);
+        const d = (1 - grime * 0.22) * (1 - mildew * 0.26);
         colImg.data[idx] = Math.round(clamp01(((tint[0] + varT) * d) / 255) * 255);
         colImg.data[idx + 1] = Math.round(clamp01(((tint[1] + varT) * d) / 255) * 255);
         colImg.data[idx + 2] = Math.round(clamp01(((tint[2] + varT) * d) / 255) * 255);
       }
       colImg.data[idx + 3] = 255;
 
-      const rough = grout ? 0.94 : lerp(0.42, 0.08, wetness * (0.65 + streak * 0.35));
+      const rough = grout ? 0.92 : lerp(0.36, 0.14, wetness * (0.6 + streak * 0.4));
       const rv = Math.round(clamp01(rough) * 255);
       rghImg.data[idx] = rghImg.data[idx + 1] = rghImg.data[idx + 2] = rv;
       rghImg.data[idx + 3] = 255;
-      h[y * size + x] = grout ? 0.12 : 0.78;
+      h[y * size + x] = grout ? 0.28 : lerp(0.36, 0.72, bevel);
     }
   }
 
@@ -550,7 +557,7 @@ export function makeInteriorTilePBR(
   return {
     map: makeTex(colC, maxAniso, rx, ry, true),
     roughnessMap: makeTex(rghC, maxAniso, rx, ry, false),
-    normalMap: heightToNormal(h, size, 3.0, maxAniso, rx, ry),
+    normalMap: heightToNormal(h, size, 1.35, maxAniso, rx, ry),
   };
 }
 
@@ -867,24 +874,46 @@ export function makeFutonTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/** Aged yellowed sheer window curtain fabric with vertical pleats. */
+/** Heavy woven Japanese cotton-linen curtain fabric with soft folds, warp weave & stitched hem. */
 export function makeCurtainTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 512;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 256;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d')!;
-  for (let x = 0; x < 128; x++) {
-    const fold = Math.sin((x / 128) * Math.PI * 10) * 0.5 + 0.5;
-    const shade = Math.round(52 + fold * 42);
-    ctx.fillStyle = `rgb(${shade}, ${shade - 4}, ${shade - 12})`;
-    ctx.fillRect(x, 0, 1, 256);
+  const rand = seededRandom(4409);
+
+  for (let x = 0; x < w; x++) {
+    const fold = Math.sin((x / w) * Math.PI * 12) * 0.5 + 0.5;
+    const fine = Math.sin(x * 1.4) * 3;
+    const base = 108 + fold * 46 + fine;
+    ctx.fillStyle = `rgb(${Math.round(base)}, ${Math.round(base - 8)}, ${Math.round(base - 20)})`;
+    ctx.fillRect(x, 0, 1, h);
   }
-  // Damp mildew gradient at bottom hem
-  const g = ctx.createLinearGradient(0, 160, 0, 256);
-  g.addColorStop(0, 'rgba(18,16,12,0)');
-  g.addColorStop(1, 'rgba(14,13,10,0.68)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 160, 128, 96);
+  // Subtle horizontal slub linen weave lines
+  for (let y = 0; y < h; y += 3) {
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(240, 232, 212, 0.06)' : 'rgba(24, 20, 16, 0.07)';
+    ctx.fillRect(0, y, w, 1);
+  }
+  // Stitched bottom hem band
+  ctx.fillStyle = 'rgba(26, 22, 18, 0.28)';
+  ctx.fillRect(0, h - 28, w, 2);
+  ctx.fillStyle = 'rgba(22, 18, 14, 0.22)';
+  ctx.fillRect(0, h - 24, w, 24);
+  // Subtle vertical seam darkening near top gather header
+  const gTop = ctx.createLinearGradient(0, 0, 0, 46);
+  gTop.addColorStop(0, 'rgba(20, 16, 12, 0.34)');
+  gTop.addColorStop(1, 'rgba(20, 16, 12, 0)');
+  ctx.fillStyle = gTop;
+  ctx.fillRect(0, 0, w, 46);
+  // Gentle bottom dust aging
+  const gBot = ctx.createLinearGradient(0, 360, 0, h);
+  gBot.addColorStop(0, 'rgba(20, 18, 14, 0)');
+  gBot.addColorStop(1, 'rgba(18, 16, 12, 0.35)');
+  ctx.fillStyle = gBot;
+  ctx.fillRect(0, 360, w, h - 360);
+
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -1235,20 +1264,20 @@ export function makeConcreteWallPBR(maxAniso: number, baseRgb: [number, number, 
     for (let x = 0; x < size; x++) {
       const u = x / size;
       const idx = (y * size + x) * 4;
-      const n = fbm(u, v, 4, 4, seed);
-      const streak = fbm(u * 2.2, v * 0.35, 10, 2, seed + 29);
-      const pit = hash2(x, y, size, seed + 7) > 0.96 ? -18 : 0;
-      const shade = 0.65 + n * 0.55 - streak * 0.25;
+      const n = fbm(u, v, 4, 3, seed);
+      const streak = fbm(u * 2.0, v * 0.35, 8, 2, seed + 29);
+      const pit = hash2(x, y, size, seed + 7) > 0.99 ? -8 : 0;
+      const shade = 0.8 + n * 0.36 - streak * 0.16;
 
       colImg.data[idx] = Math.round(clamp01((baseRgb[0] * shade + pit) / 255) * 255);
       colImg.data[idx + 1] = Math.round(clamp01((baseRgb[1] * shade + pit) / 255) * 255);
       colImg.data[idx + 2] = Math.round(clamp01((baseRgb[2] * shade + pit) / 255) * 255);
       colImg.data[idx + 3] = 255;
 
-      const rv = Math.round(clamp01(lerp(0.92, 0.42, clamp01((streak - 0.45) * 2.0))) * 255);
+      const rv = Math.round(clamp01(lerp(0.92, 0.72, clamp01((streak - 0.52) * 1.4))) * 255);
       rghImg.data[idx] = rghImg.data[idx + 1] = rghImg.data[idx + 2] = rv;
       rghImg.data[idx + 3] = 255;
-      h[y * size + x] = clamp01(0.5 + (n - 0.5) * 0.42 + pit * 0.015);
+      h[y * size + x] = clamp01(0.5 + (n - 0.5) * 0.16 + pit * 0.004);
     }
   }
   colCtx.putImageData(colImg, 0, 0);
@@ -1256,7 +1285,7 @@ export function makeConcreteWallPBR(maxAniso: number, baseRgb: [number, number, 
   return {
     map: makeTex(colC, maxAniso, 1.5, 1.5, true),
     roughnessMap: makeTex(rghC, maxAniso, 1.5, 1.5, false),
-    normalMap: heightToNormal(h, size, 2.4, maxAniso, 1.5, 1.5),
+    normalMap: heightToNormal(h, size, 0.8, maxAniso, 1.5, 1.5),
   };
 }
 
@@ -1430,4 +1459,59 @@ export function makeBottleLabelTexture(bg: string, accent: string): THREE.Canvas
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/** Authentic Japanese cedar tongue-and-groove plank lining (`押入れ杉板`) for inside the oshiire closet. */
+export function makeClosetWoodPBR(maxAniso: number, rx = 2.0, ry = 1.6, seed = 6311): PBRTextureSet {
+  const size = 512;
+  const colC = document.createElement('canvas');
+  const rghC = document.createElement('canvas');
+  colC.width = colC.height = rghC.width = rghC.height = size;
+  const colCtx = colC.getContext('2d')!;
+  const rghCtx = rghC.getContext('2d')!;
+  const colImg = colCtx.createImageData(size, size);
+  const rghImg = rghCtx.createImageData(size, size);
+  const h = new Float32Array(size * size);
+
+  for (let y = 0; y < size; y++) {
+    const v = y / size;
+    for (let x = 0; x < size; x++) {
+      const u = x / size;
+      const plankIdx = Math.floor(x / 64);
+      const px = x % 64;
+      const seam = px < 2 || px > 61 ? 1 : 0;
+      const idx = (y * size + x) * 4;
+      const pShift = hash2(plankIdx, 1, 16, seed) * 0.45;
+      const warp = fbm(u * 1.4, v * 0.5 + pShift, 4, 3, seed + plankIdx * 17) * 0.25;
+      const grain = Math.sin((u * 26 + warp * 12) * Math.PI * 2) * 0.5 + 0.5;
+      const plankTone = 0.88 + (hash2(plankIdx, 3, 16, seed + 5) - 0.5) * 0.16;
+
+      let r = (128 + grain * 24) * plankTone;
+      let g = (102 + grain * 18) * plankTone;
+      let b = (76 + grain * 13) * plankTone;
+      if (seam) {
+        r *= 0.42;
+        g *= 0.42;
+        b *= 0.42;
+      }
+
+      colImg.data[idx] = Math.round(clamp01(r / 255) * 255);
+      colImg.data[idx + 1] = Math.round(clamp01(g / 255) * 255);
+      colImg.data[idx + 2] = Math.round(clamp01(b / 255) * 255);
+      colImg.data[idx + 3] = 255;
+
+      const rv = Math.round(clamp01(seam ? 0.92 : lerp(0.84, 0.56, grain * 0.7)) * 255);
+      rghImg.data[idx] = rghImg.data[idx + 1] = rghImg.data[idx + 2] = rv;
+      rghImg.data[idx + 3] = 255;
+      h[y * size + x] = seam ? 0.18 : clamp01(0.55 + grain * 0.18);
+    }
+  }
+  colCtx.putImageData(colImg, 0, 0);
+  rghCtx.putImageData(rghImg, 0, 0);
+  return {
+    map: makeTex(colC, maxAniso, rx, ry, true),
+    roughnessMap: makeTex(rghC, maxAniso, rx, ry, false),
+    normalMap: heightToNormal(h, size, 1.1, maxAniso, rx, ry),
+  };
+}
+
 

@@ -6,19 +6,27 @@ import { ensureRapier, PhysicsWorld } from '../physics/PhysicsWorld';
 import type { GreyTestRoomHandle } from './GreyTestRoom';
 import {
   buildAlarmClock,
+  buildBathStool,
   buildDustMotes,
   buildFlowingWaterSystem,
+  buildGetabako,
+  buildHangingShirt,
   buildIndoorAC,
   buildJapaneseFuton,
   buildKettle,
+  buildPleatedCurtain,
   buildPumpBottle,
   buildRiceCooker,
+  buildSingleBurnerStove,
   buildSlipper,
   buildSneaker,
   buildTissueBox,
+  buildToiletPaperDispenser,
   buildTVRemote,
   buildUmbrella,
+  buildWallClock,
   buildZabuton,
+  createClothSim,
   createWindowRainGlassMaterial,
   makeDigitalClockTexture,
   makeWallPrintTexture,
@@ -34,6 +42,7 @@ import {
   makeBrushedMetalPBR,
   makeCardboardPBR,
   makeCeilingPBR,
+  makeClosetWoodPBR,
   makeConcreteWallPBR,
   makeContactShadowTexture,
   makeCurtainTexture,
@@ -80,27 +89,48 @@ const BALC_Y = 0.1;
 // Unit Bath:        X -4.10..-1.65 (2.45m deep), Z 2.10..4.05 (doorway 0.95m wide!)
 
 function makeClockFaceTexture(): THREE.CanvasTexture {
+  const s = 256;
   const c = document.createElement('canvas');
-  c.width = 128;
-  c.height = 128;
+  c.width = s;
+  c.height = s;
   const ctx = c.getContext('2d')!;
-  ctx.fillStyle = '#a8a293';
+  const g = ctx.createRadialGradient(s * 0.5, s * 0.48, 12, s * 0.5, s * 0.5, s * 0.5);
+  g.addColorStop(0, '#dad2bf');
+  g.addColorStop(0.84, '#c4bba5');
+  g.addColorStop(1, '#988f7a');
+  ctx.fillStyle = g;
   ctx.beginPath();
-  ctx.arc(64, 64, 60, 0, Math.PI * 2);
+  ctx.arc(s * 0.5, s * 0.5, s * 0.49, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = '#25211c';
-  ctx.lineWidth = 6;
+  ctx.strokeStyle = 'rgba(40, 34, 28, 0.25)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(s * 0.5, s * 0.5, s * 0.42, 0, Math.PI * 2);
   ctx.stroke();
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 - Math.PI / 2;
-    const inner = i % 3 === 0 ? 40 : 46;
+
+  // 60 fine minute ticks & bold hour bars
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+    const isHour = i % 5 === 0;
+    const inner = isHour ? (i % 15 === 0 ? 94 : 98) : 107;
     ctx.beginPath();
-    ctx.moveTo(64 + Math.cos(a) * inner, 64 + Math.sin(a) * inner);
-    ctx.lineTo(64 + Math.cos(a) * 53, 64 + Math.sin(a) * 53);
-    ctx.strokeStyle = '#1f1b17';
-    ctx.lineWidth = i % 3 === 0 ? 4 : 2;
+    ctx.moveTo(s * 0.5 + Math.cos(a) * inner, s * 0.5 + Math.sin(a) * inner);
+    ctx.lineTo(s * 0.5 + Math.cos(a) * 114, s * 0.5 + Math.sin(a) * 114);
+    ctx.strokeStyle = isHour ? '#221d17' : 'rgba(34, 29, 23, 0.55)';
+    ctx.lineWidth = isHour ? 5 : 2;
     ctx.stroke();
   }
+  ctx.fillStyle = '#241f19';
+  ctx.font = 'bold 26px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('12', s * 0.5, 52);
+  ctx.fillText('3', s - 50, s * 0.5 + 1);
+  ctx.fillText('6', s * 0.5, s - 50);
+  ctx.fillText('9', 50, s * 0.5 + 1);
+  ctx.font = '600 11px sans-serif';
+  ctx.fillStyle = 'rgba(40, 34, 28, 0.65)';
+  ctx.fillText('SEIKO-STYLE', s * 0.5, 86);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -177,26 +207,26 @@ export async function createRoom202Scene(
   renderer.setSize(width, height);
   // Optimized pixel ratio: super crisp yet smooth on Android/tablet GPUs
   renderer.setPixelRatio(
-    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.25 : 1.5),
+    isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isTouchLike ? 1.4 : 1.65),
   );
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.78 + settings.brightness * 0.56;
+  renderer.toneMappingExposure = 0.92 + settings.brightness * 0.54;
   renderer.shadowMap.enabled = !isSoftwareGl;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = isTouchLike ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
-  const maxAniso = isSoftwareGl ? 1 : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const maxAniso = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#070c14');
   // Light atmospheric night haze so distant streetlamps & apartments dissolve naturally into rain!
-  scene.fog = new THREE.FogExp2('#070c14', 0.023);
+  scene.fog = new THREE.FogExp2('#070c14', 0.02);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
-  scene.environmentIntensity = 0.19;
+  scene.environmentIntensity = 0.16;
 
   const camera = new THREE.PerspectiveCamera(74, width / height, 0.06, 130);
   camera.rotation.order = 'YXZ';
@@ -224,11 +254,11 @@ export async function createRoom202Scene(
   const vinylPBR = trackPBR(makeVinylFloorPBR(maxAniso, 3.0, 2.8));
   const genkanPBR = trackPBR(makeGenkanStonePBR(maxAniso, 2.4, 1.4));
   const balconyPBR = trackPBR(makeBalconyConcretePBR(maxAniso, 3.2, 1.5));
-  const bathTilePBR = trackPBR(makeInteriorTilePBR(maxAniso, 2.8, 2.2, [82, 92, 88], 8, 0.62, 9103));
-  const bathFloorPBR = trackPBR(makeInteriorTilePBR(maxAniso, 2.2, 2.2, [56, 62, 60], 6, 0.72, 9221));
-  const kitchenTilePBR = trackPBR(makeInteriorTilePBR(maxAniso, 2.4, 1.2, [96, 98, 92], 8, 0.35, 9337));
+  const bathTilePBR = trackPBR(makeInteriorTilePBR(maxAniso, 2.8, 2.2, [108, 120, 116], 8, 0.58, 9103));
+  const bathFloorPBR = trackPBR(makeInteriorTilePBR(maxAniso, 2.2, 2.2, [68, 76, 74], 6, 0.68, 9221));
+  const kitchenTilePBR = trackPBR(makeInteriorTilePBR(maxAniso, 2.4, 1.2, [118, 122, 116], 8, 0.35, 9337));
   const cardboardPBR = trackPBR(makeCardboardPBR(maxAniso));
-  const porcelainPBR = trackPBR(makePorcelainPBR(maxAniso, [132, 136, 128], 5501));
+  const porcelainPBR = trackPBR(makePorcelainPBR(maxAniso, [144, 148, 142], 5501));
   const stainlessPBR = trackPBR(makeBrushedMetalPBR(maxAniso, [118, 124, 126], 6701));
   const aluPBR = trackPBR(makeBrushedMetalPBR(maxAniso, [64, 70, 74], 6803));
   const rustIronPBR = trackPBR(makeRustMetalPBR(maxAniso, 7403));
@@ -236,7 +266,7 @@ export async function createRoom202Scene(
   const tvPlasticPBR = trackPBR(makePlasticPBR(maxAniso, [34, 36, 36], 8844));
   const binPlasticPBR = trackPBR(makePlasticPBR(maxAniso, [60, 68, 70], 8899));
   const concreteWallPBR = trackPBR(makeConcreteWallPBR(maxAniso, [44, 50, 56], 4321));
-  const closetWallPBR = trackPBR(makeConcreteWallPBR(maxAniso, [48, 42, 34], 4399));
+  const closetWallPBR = trackPBR(makeClosetWoodPBR(maxAniso, 2.2, 1.6, 6311));
   const towelPBR = trackPBR(makeFabricPBR(maxAniso, [98, 108, 116], 9903));
   const futonFabricPBR = trackPBR(makeFabricPBR(maxAniso, [70, 78, 90], 9933));
 
@@ -264,150 +294,175 @@ export async function createRoom202Scene(
   const condLabelTex = track(makeBottleLabelTexture('#e2ded2', '#9e7a3c'));
 
   const mat = (p: THREE.MeshStandardMaterialParameters) => track(new THREE.MeshStandardMaterial(p));
-  const physMat = (p: THREE.MeshPhysicalMaterialParameters) => track(new THREE.MeshPhysicalMaterial(p));
+  // Use crisp tuned MeshStandardMaterial instead of heavy multi-lobe clearcoat/sheen shaders for smooth Android FPS!
+  const physMat = (p: THREE.MeshPhysicalMaterialParameters) =>
+    track(
+      new THREE.MeshStandardMaterial({
+        color: p.color,
+        map: p.map,
+        roughnessMap: p.roughnessMap,
+        normalMap: p.normalMap,
+        normalScale: p.normalScale,
+        roughness: p.roughness ?? 0.5,
+        metalness: p.metalness ?? 0.0,
+        transparent: p.transparent,
+        opacity: p.opacity,
+        depthWrite: p.depthWrite,
+        side: p.side,
+        envMapIntensity: p.clearcoat ? 1.25 : 1.0,
+      }),
+    );
 
   const tatamiMat = mat({
     map: tatamiPBR.map,
     roughnessMap: tatamiPBR.roughnessMap,
     normalMap: tatamiPBR.normalMap,
-    normalScale: new THREE.Vector2(1.45, 1.45),
+    normalScale: new THREE.Vector2(0.72, 0.72),
     roughness: 1.0,
   });
   const wallMat = mat({
     map: wallPBR.map,
     roughnessMap: wallPBR.roughnessMap,
     normalMap: wallPBR.normalMap,
-    normalScale: new THREE.Vector2(1.6, 1.6),
+    normalScale: new THREE.Vector2(0.42, 0.42),
     roughness: 1.0,
   });
   const wallNarrowMat = mat({
     map: wallNarrowPBR.map,
     roughnessMap: wallNarrowPBR.roughnessMap,
     normalMap: wallNarrowPBR.normalMap,
-    normalScale: new THREE.Vector2(1.5, 1.5),
+    normalScale: new THREE.Vector2(0.42, 0.42),
     roughness: 1.0,
   });
   const ceilingMat = mat({
     map: ceilingPBR.map,
     roughnessMap: ceilingPBR.roughnessMap,
     normalMap: ceilingPBR.normalMap,
-    normalScale: new THREE.Vector2(1.3, 1.3),
+    normalScale: new THREE.Vector2(0.38, 0.38),
     roughness: 1.0,
   });
   const woodMat = physMat({
     map: woodPBR.map,
     roughnessMap: woodPBR.roughnessMap,
     normalMap: woodPBR.normalMap,
-    normalScale: new THREE.Vector2(1.35, 1.35),
-    roughness: 1.0,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.42,
+    normalScale: new THREE.Vector2(0.65, 0.65),
+    roughness: 0.78,
   });
   const darkWoodMat = physMat({
     map: woodPBR.map,
     roughnessMap: woodPBR.roughnessMap,
     normalMap: woodPBR.normalMap,
-    color: '#6b5542',
-    normalScale: new THREE.Vector2(1.4, 1.4),
-    roughness: 1.0,
-    clearcoat: 0.32,
-    clearcoatRoughness: 0.38,
+    color: '#7a604a',
+    normalScale: new THREE.Vector2(0.68, 0.68),
+    roughness: 0.72,
   });
   const vinylMat = mat({
     map: vinylPBR.map,
     roughnessMap: vinylPBR.roughnessMap,
     normalMap: vinylPBR.normalMap,
-    normalScale: new THREE.Vector2(1.25, 1.25),
+    normalScale: new THREE.Vector2(0.55, 0.55),
     roughness: 1.0,
   });
   const genkanMat = mat({
     map: genkanPBR.map,
     roughnessMap: genkanPBR.roughnessMap,
     normalMap: genkanPBR.normalMap,
-    normalScale: new THREE.Vector2(1.3, 1.3),
+    normalScale: new THREE.Vector2(0.62, 0.62),
     roughness: 1.0,
   });
   const balconyMat = mat({
     map: balconyPBR.map,
     roughnessMap: balconyPBR.roughnessMap,
     normalMap: balconyPBR.normalMap,
-    normalScale: new THREE.Vector2(1.6, 1.6),
+    normalScale: new THREE.Vector2(0.65, 0.65),
     roughness: 1.0,
   });
   const concreteExtMat = mat({
     map: concreteWallPBR.map,
     roughnessMap: concreteWallPBR.roughnessMap,
     normalMap: concreteWallPBR.normalMap,
-    normalScale: new THREE.Vector2(1.6, 1.6),
+    normalScale: new THREE.Vector2(0.52, 0.52),
+    color: '#aeb6be',
     roughness: 1.0,
+  });
+  const balcSoffitMat = mat({
+    color: '#5a626c',
+    roughness: 0.94,
+    metalness: 0.02,
   });
   const bathWallMat = mat({
     map: bathTilePBR.map,
     roughnessMap: bathTilePBR.roughnessMap,
     normalMap: bathTilePBR.normalMap,
-    normalScale: new THREE.Vector2(1.4, 1.4),
+    normalScale: new THREE.Vector2(0.85, 0.85),
     roughness: 1.0,
   });
   const bathFloorMat = mat({
     map: bathFloorPBR.map,
     roughnessMap: bathFloorPBR.roughnessMap,
     normalMap: bathFloorPBR.normalMap,
-    normalScale: new THREE.Vector2(1.5, 1.5),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughness: 1.0,
   });
   const kitchenTileMat = mat({
     map: kitchenTilePBR.map,
     roughnessMap: kitchenTilePBR.roughnessMap,
     normalMap: kitchenTilePBR.normalMap,
-    normalScale: new THREE.Vector2(1.2, 1.2),
+    normalScale: new THREE.Vector2(0.75, 0.75),
     roughness: 1.0,
   });
   const cardboardMat = mat({
     map: cardboardPBR.map,
     roughnessMap: cardboardPBR.roughnessMap,
     normalMap: cardboardPBR.normalMap,
-    normalScale: new THREE.Vector2(1.1, 1.1),
+    normalScale: new THREE.Vector2(0.72, 0.72),
     roughness: 1.0,
   });
-  const stainlessMat = physMat({
+  const stainlessMat = mat({
     map: stainlessPBR.map,
     roughnessMap: stainlessPBR.roughnessMap,
     normalMap: stainlessPBR.normalMap,
-    metalness: 0.92,
-    roughness: 0.92,
-    anisotropy: 0.65,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    metalness: 0.86,
+    roughness: 0.42,
+    envMapIntensity: 1.25,
   });
-  const chromeMat = physMat({
-    color: '#c0c8ca',
-    metalness: 0.98,
-    roughness: 0.12,
-    clearcoat: 0.5,
+  const sinkBasinMat = mat({
+    color: '#a8b4ba',
+    metalness: 0.82,
+    roughness: 0.34,
+    envMapIntensity: 1.2,
   });
-  const aluMat = physMat({
+  const chromeMat = mat({
+    color: '#cad2d6',
+    metalness: 0.94,
+    roughness: 0.16,
+    envMapIntensity: 1.35,
+  });
+  const aluMat = mat({
     map: aluPBR.map,
     roughnessMap: aluPBR.roughnessMap,
     normalMap: aluPBR.normalMap,
-    metalness: 0.78,
-    roughness: 0.95,
-    anisotropy: 0.4,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    metalness: 0.74,
+    roughness: 0.56,
   });
   const rustIronMat = mat({
     map: rustIronPBR.map,
     roughnessMap: rustIronPBR.roughnessMap,
     normalMap: rustIronPBR.normalMap,
-    normalScale: new THREE.Vector2(1.65, 1.65),
-    metalness: 0.66,
+    normalScale: new THREE.Vector2(0.85, 0.85),
+    metalness: 0.62,
     roughness: 1.0,
   });
-  const porcelainMat = physMat({
+  const porcelainMat = mat({
     map: porcelainPBR.map,
     roughnessMap: porcelainPBR.roughnessMap,
     normalMap: porcelainPBR.normalMap,
-    normalScale: new THREE.Vector2(1.15, 1.15),
-    roughness: 0.85,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughness: 0.24,
     metalness: 0.04,
-    clearcoat: 0.95,
-    clearcoatRoughness: 0.11,
+    envMapIntensity: 1.25,
   });
   const fridgeBodyMat = mat({
     map: fridgePBR.map,
@@ -460,9 +515,8 @@ export async function createRoom202Scene(
   });
   const curtainMat = mat({
     map: curtainTex,
-    transparent: true,
-    opacity: 0.78,
-    roughness: 0.92,
+    roughness: 0.94,
+    metalness: 0.0,
     side: THREE.DoubleSide,
   });
   const glassMat = mat({
@@ -656,7 +710,7 @@ export async function createRoom202Scene(
   addStaticBox(3.7, 0.1, 3.02, 0.15, CEIL_Y + 0.05, 3.58, ceilingMat, true, true);
   addStaticBox(2.52, 0.1, 2.02, -2.88, CEIL_Y + 0.05, 3.07, bathWallMat, true, true);
   addStaticBox(1.42, 0.1, 2.58, -3.52, CEIL_Y + 0.05, -0.1, closetPlasterMat, true, true);
-  addStaticBox(5.16, 0.16, 1.88, -0.45, CEIL_Y + 0.08, -3.3, concreteExtMat, false, true);
+  addStaticBox(5.16, 0.16, 1.88, -0.45, CEIL_Y + 0.08, -3.3, balcSoffitMat, false, true);
 
   // ---- 2. MAIN ROOM WALLS ----
   // East wall (X = +1.95)
@@ -665,23 +719,26 @@ export async function createRoom202Scene(
   // North balcony wall (Z = -2.40) with WIDE 2.80m opening X -1.75..1.05, Y 0.14..2.18
   addStaticBox(1.16, CEIL_Y + 0.1, 0.14, -2.33, CEIL_Y * 0.5, -2.4, wallNarrowMat, true, true);
   addStaticBox(0.96, CEIL_Y + 0.1, 0.14, 1.53, CEIL_Y * 0.5, -2.4, wallNarrowMat, true, true);
-  addStaticBox(2.86, CEIL_Y - 2.18, 0.14, -0.35, 2.18 + (CEIL_Y - 2.18) * 0.5, -2.4, wallMat, true, true);
-  addStaticBox(2.86, 0.055, 0.18, -0.35, MAIN_Y + 0.025, -2.4, aluMat, false, true);
-  addStaticBox(2.86, 0.055, 0.18, -0.35, 2.18, -2.4, aluMat, false, true);
+  addStaticBox(2.86, CEIL_Y - 2.16, 0.16, -0.35, 2.16 + (CEIL_Y - 2.16) * 0.5, -2.4, wallMat, true, true);
+  addStaticBox(2.86, 0.065, 0.18, -0.35, MAIN_Y + 0.025, -2.4, aluMat, false, true);
+  addStaticBox(2.88, 0.085, 0.2, -0.35, 2.185, -2.4, aluMat, false, true);
 
   // West wall (X = -2.85) with WIDE Oshiire opening Z -1.35..1.15, Y 0.14..2.02
   addStaticBox(0.12, CEIL_Y + 0.1, 1.1, -2.91, CEIL_Y * 0.5, -1.9, wallNarrowMat, true, true);
   addStaticBox(0.12, CEIL_Y + 0.1, 1.0, -2.91, CEIL_Y * 0.5, 1.65, wallNarrowMat, true, true);
   addStaticBox(0.12, CEIL_Y - 2.02, 2.54, -2.91, 2.02 + (CEIL_Y - 2.02) * 0.5, -0.1, wallMat, true, true);
 
-  // South partition wall (Z = +2.10) with WIDE 1.40m doorway opening X -0.75..0.65, Y 0.14..2.14
-  addStaticBox(2.14, CEIL_Y + 0.1, 0.12, -1.82, CEIL_Y * 0.5, 2.1, wallMat, true, true);
+  // South partition wall (Z = +2.06, depth 0.06 -> Z 2.03..2.09) cleanly separated from bathroom tiled wall (Z 2.10..2.18)!
+  // Zero tile bleed into bedroom AND zero wallpaper bleed into bathroom!
+  addStaticBox(2.14, CEIL_Y + 0.1, 0.06, -1.82, CEIL_Y * 0.5, 2.06, wallMat, true, true);
+  // Hallway-facing backing wallpaper east of bathroom wall (X -1.60..-0.75)
+  addStaticBox(0.86, CEIL_Y + 0.1, 0.06, -1.18, CEIL_Y * 0.5, 2.13, wallNarrowMat, true, true);
   addStaticBox(1.36, CEIL_Y + 0.1, 0.12, 1.33, CEIL_Y * 0.5, 2.1, wallNarrowMat, true, true);
-  addStaticBox(1.44, CEIL_Y - 2.14, 0.12, -0.05, 2.14 + (CEIL_Y - 2.14) * 0.5, 2.1, wallNarrowMat, true, true);
+  addStaticBox(1.44, CEIL_Y - 2.14, 0.14, -0.05, 2.14 + (CEIL_Y - 2.14) * 0.5, 2.1, wallNarrowMat, true, true);
   // Door jamb trim
-  addStaticBox(0.06, 2.02, 0.15, -0.75, 1.14, 2.1, woodMat, false, true);
-  addStaticBox(0.06, 2.02, 0.15, 0.65, 1.14, 2.1, woodMat, false, true);
-  addStaticBox(1.46, 0.06, 0.15, -0.05, 2.14, 2.1, woodMat, false, true);
+  addStaticBox(0.06, 2.02, 0.18, -0.75, 1.14, 2.1, woodMat, false, true);
+  addStaticBox(0.06, 2.02, 0.18, 0.65, 1.14, 2.1, woodMat, false, true);
+  addStaticBox(1.46, 0.06, 0.18, -0.05, 2.14, 2.1, woodMat, false, true);
 
   // Baseboard & nagashi wood trim
   addStaticBox(0.03, 0.08, 4.5, 1.935, MAIN_Y + 0.04, -0.15, woodMat, false);
@@ -699,20 +756,10 @@ export async function createRoom202Scene(
   addAOCeilStrip(-0.45, 2.035, 4.8, Math.PI, 0.32);
   addAOCeilStrip(-2.842, -0.15, 4.5, Math.PI / 2, 0.32);
 
-  // Analog Wall Clock (East wall, framed north of the futon & woodblock print)
-  const clockGroup = new THREE.Group();
-  clockGroup.position.set(1.925, 1.88, -0.82);
+  // Realistic 3D turned walnut Wall Clock mounted cleanly BELOW the wood picture rail (y=1.64 vs rail y=2.04!)
+  const { group: clockGroup, minHandPivot, secHandPivot } = buildWallClock(track, clockTex, darkWoodMat, chromeMat);
+  clockGroup.position.set(1.928, 1.64, -0.82);
   clockGroup.rotation.y = -Math.PI / 2;
-  const clockFace = new THREE.Mesh(track(new THREE.CircleGeometry(0.19, 20)), mat({ map: clockTex, roughness: 0.45 }));
-  const handMat = mat({ color: '#141210', roughness: 0.6 });
-  const hourHand = new THREE.Mesh(track(new THREE.BoxGeometry(0.012, 0.095, 0.008)), handMat);
-  hourHand.position.set(0, 0.035, 0.008);
-  const minHandPivot = new THREE.Group();
-  minHandPivot.position.z = 0.012;
-  const minHand = new THREE.Mesh(track(new THREE.BoxGeometry(0.008, 0.135, 0.006)), handMat);
-  minHand.position.y = 0.055;
-  minHandPivot.add(minHand);
-  clockGroup.add(clockFace, hourHand, minHandPivot);
   scene.add(clockGroup);
 
   // Framed minimalist Japanese sumi-e wall print above the futon bed (with glossy glass cover!)
@@ -740,19 +787,36 @@ export async function createRoom202Scene(
   outletPlate.position.set(1.94, MAIN_Y + 0.32, 1.62);
   scene.add(outletPlate);
 
-  // Yellowed Hanging Wall Calendar near hallway door
+  // Yellowed Hanging Wall Calendar near hallway door (flush on clean bedroom wall Z = 2.03)
   const calendar = new THREE.Mesh(track(new THREE.PlaneGeometry(0.32, 0.42)), mat({ map: calTex, roughness: 0.9 }));
-  calendar.position.set(-1.32, 1.56, 2.03);
+  calendar.position.set(-1.32, 1.56, 2.022);
   calendar.rotation.y = Math.PI;
   scene.add(calendar);
 
-  // ---- 3. ENTERABLE WIDE OSHIIRE CLOSET (`押入れ`) ----
+  // ---- 3. ENTERABLE WIDE OSHIIRE CLOSET (`押入れ`) with authentic cedar planks, hanging clothes & 3D hikite ----
   addStaticBox(0.1, CEIL_Y, 2.58, -4.24, CEIL_Y * 0.5, -0.1, closetPlasterMat, true, true);
   addStaticBox(1.42, CEIL_Y, 0.1, -3.52, CEIL_Y * 0.5, -1.39, closetPlasterMat, true, true);
   addStaticBox(1.42, CEIL_Y, 0.1, -3.52, CEIL_Y * 0.5, 1.19, closetPlasterMat, true, true);
+  // Crisp Hinoki closet frame trim (`柱 / 鴨居 / 敷居`)
+  addStaticBox(0.06, 2.02, 0.08, -2.87, 1.14, -1.35, darkWoodMat, false, true);
+  addStaticBox(0.06, 2.02, 0.08, -2.87, 1.14, 1.15, darkWoodMat, false, true);
+  addStaticBox(0.08, 0.06, 2.54, -2.87, 2.02, -0.1, darkWoodMat, false, true);
+  addStaticBox(0.08, 0.025, 2.54, -2.87, MAIN_Y + 0.012, -0.1, woodMat, false, true);
   // Middle shelf bottom at y=1.36m -> 1.22m clear headroom for 1.04m crouched capsule!
   addStaticBox(1.3, 0.04, 2.48, -3.55, 1.38, -0.1, woodMat, true, true, true);
   addStaticBox(0.05, 0.07, 2.5, -2.9, 1.375, -0.1, darkWoodMat, false, true);
+  // Hanging chrome wardrobe rod & two tailored garments inside south upper bay
+  const closetRod = new THREE.Mesh(track(new THREE.CylinderGeometry(0.012, 0.012, 1.12, 8)), chromeMat);
+  closetRod.rotation.x = Math.PI / 2;
+  closetRod.position.set(-3.54, 2.34, 0.52);
+  const shirt1 = buildHangingShirt(track, duvetMat, chromeMat);
+  shirt1.rotation.y = Math.PI * 0.5;
+  shirt1.position.set(-3.54, 2.31, 0.34);
+  const shirt2 = buildHangingShirt(track, towelMat, chromeMat);
+  shirt2.rotation.y = Math.PI * 0.5;
+  shirt2.position.set(-3.54, 2.31, 0.66);
+  scene.add(closetRod, shirt1, shirt2);
+
   // Folded soft rounded futon quilts & pillow tucked north (Z -0.35..1.10 wide open!)
   const futonBot = new THREE.Mesh(track(new THREE.CylinderGeometry(0.36, 0.38, 0.78, 12)), futonMat);
   futonBot.scale.set(1.0, 1.0, 0.28);
@@ -770,23 +834,35 @@ export async function createRoom202Scene(
   addStaticBox(0.44, 0.28, 0.42, -3.64, 1.88, -0.6, cardboardMat, false, true);
   addStaticBox(0.68, 0.24, 0.74, -3.58, 1.52, 0.48, futonMat, false, true);
 
-  // Two wide sliding fusuma doors (`襖`) with exact tight kinematic colliders
+  // Two wide sliding fusuma doors (`襖`) with 3D recessed bronze hikite finger-pull cups!
   let fusumaLeftOpen = false;
   let fusumaRightOpen = false;
   let fusumaLeftT = 0;
-  let fusumaRightT = 0.14;
+  let fusumaRightT = 0.24;
+
+  const addFusumaHikite = (door: THREE.Mesh, zOff: number) => {
+    const cupRim = new THREE.Mesh(track(new THREE.TorusGeometry(0.036, 0.005, 8, 16)), chromeMat);
+    cupRim.rotation.y = Math.PI / 2;
+    cupRim.position.set(0.017, -0.04, zOff);
+    const cupBack = new THREE.Mesh(track(new THREE.CylinderGeometry(0.032, 0.032, 0.006, 14)), darkPlasticMat);
+    cupBack.rotation.z = Math.PI / 2;
+    cupBack.position.set(0.015, -0.04, zOff);
+    door.add(cupRim, cupBack);
+  };
 
   const fusumaLeft = new THREE.Mesh(track(new THREE.BoxGeometry(0.032, 1.88, 1.28)), fusumaMat);
   fusumaLeft.position.set(-2.885, MAIN_Y + 0.94, -0.72 + fusumaLeftT * 1.18);
   fusumaLeft.castShadow = true;
   fusumaLeft.receiveShadow = true;
+  addFusumaHikite(fusumaLeft, -0.44);
   scene.add(fusumaLeft);
   physics.addDynamicBoxBinding('fusuma-left', fusumaLeft, [0.016, 0.94, 0.64]);
 
   const fusumaRight = new THREE.Mesh(track(new THREE.BoxGeometry(0.032, 1.88, 1.28)), fusumaMat);
-  fusumaRight.position.set(-2.85, MAIN_Y + 0.94, 0.42 - fusumaRightT * 1.18); // matches ajar state on spawn!
+  fusumaRight.position.set(-2.85, MAIN_Y + 0.94, 0.42 - fusumaRightT * 1.18); // ajar on spawn!
   fusumaRight.castShadow = true;
   fusumaRight.receiveShadow = true;
+  addFusumaHikite(fusumaRight, 0.44);
   scene.add(fusumaRight);
   physics.addDynamicBoxBinding('fusuma-right', fusumaRight, [0.016, 0.94, 0.64]);
 
@@ -834,12 +910,24 @@ export async function createRoom202Scene(
   let balconyDoorOpen = false;
   let balconyDoorT = 0;
 
-  // Curtains & rod
-  addStaticBox(3.12, 0.025, 0.025, -0.35, 2.26, -2.27, rustIronMat, false);
-  const curtainL = new THREE.Mesh(track(new THREE.PlaneGeometry(0.76, 2.1, 1, 4)), curtainMat);
-  curtainL.position.set(-1.54, 1.21, -2.26);
-  const curtainR = new THREE.Mesh(track(new THREE.PlaneGeometry(0.76, 2.1, 1, 4)), curtainMat);
-  curtainR.position.set(0.84, 1.21, -2.26);
+  // Full-width sculpted 3D pleated linen curtains & wall-mounted rod with brackets & finials
+  addStaticBox(3.32, 0.026, 0.026, -0.35, 2.26, -2.27, rustIronMat, false);
+  for (const bx of [-1.92, -0.35, 1.22]) {
+    addStaticBox(0.025, 0.04, 0.1, bx, 2.26, -2.31, rustIronMat, false);
+  }
+  const finialL = new THREE.Mesh(track(new THREE.SphereGeometry(0.024, 8, 8)), chromeMat);
+  finialL.position.set(-2.01, 2.26, -2.27);
+  const finialR = finialL.clone();
+  finialR.position.x = 1.31;
+  scene.add(finialL, finialR);
+
+  // Each panel is 1.56m wide (3.12m total > 2.80m opening!) -> overlaps tightly when closed, bunches naturally when open!
+  const curtainL = buildPleatedCurtain(track, 1.56, 2.1, curtainMat, chromeMat, 6);
+  const curtainR = buildPleatedCurtain(track, 1.56, 2.1, curtainMat, chromeMat, 6);
+  curtainL.position.set(-1.62, 2.25, -2.26);
+  curtainR.position.set(0.92, 2.25, -2.26);
+  curtainL.scale.x = 0.42;
+  curtainR.scale.x = 0.42;
   scene.add(curtainL, curtainR);
   let curtainsClosed = false;
   let curtainsT = 0;
@@ -887,22 +975,41 @@ export async function createRoom202Scene(
   scene.add(acUnit, new THREE.Mesh(track(new THREE.TubeGeometry(acPipeCurve, 10, 0.028, 6, false)), concreteExtMat));
   physics.addStaticOrientedBox(1.48, BALC_Y + 0.3, -3.62, 0.37, 0.31, 0.14);
 
-  // Overhead laundry pole & draped fabric towel (PBR cloth + natural wave creases)
-  addStaticBox(4.7, 0.028, 0.028, -0.45, 2.02, -3.82, chromeMat, false);
-  const towelPivot = new THREE.Group();
-  towelPivot.position.set(-1.95, 2.02, -3.82);
-  const towelGeom = track(new THREE.PlaneGeometry(0.4, 0.58, 6, 8));
-  const tPos = towelGeom.getAttribute('position');
-  for (let i = 0; i < tPos.count; i++) {
-    const tx = tPos.getX(i);
-    const ty = tPos.getY(i);
-    tPos.setZ(i, Math.sin(tx * 18) * 0.018 * (1 - (ty + 0.29) / 0.58));
+  // GPU-Instanced Japanese Balcony Wooden Decking Slats (`すのこ` single draw call!)
+  const deckCols = 14;
+  const deckRows = 3;
+  const deckInst = new THREE.InstancedMesh(
+    track(new THREE.BoxGeometry(0.32, 0.018, 0.48)),
+    darkWoodMat,
+    deckCols * deckRows,
+  );
+  const deckDummy = new THREE.Object3D();
+  let di = 0;
+  for (let r = 0; r < deckRows; r++) {
+    for (let c = 0; c < deckCols; c++) {
+      deckDummy.position.set(-2.65 + c * 0.34, BALC_Y + 0.009, -3.96 + r * 0.52);
+      deckDummy.updateMatrix();
+      deckInst.setMatrixAt(di++, deckDummy.matrix);
+    }
   }
-  towelGeom.computeVertexNormals();
-  const towelMesh = new THREE.Mesh(towelGeom, towelMat);
-  towelMesh.position.y = -0.29;
-  towelPivot.add(towelMesh);
-  scene.add(towelPivot);
+  deckInst.receiveShadow = true;
+  deckInst.instanceMatrix.needsUpdate = true;
+  scene.add(deckInst);
+
+  // Overhead laundry pole with wall-mounting brackets & REAL-TIME CLOTH-SIMULATED towel!
+  addStaticBox(4.82, 0.028, 0.028, -0.45, 2.02, -3.82, chromeMat, false);
+  addStaticBox(0.05, 0.09, 0.09, -2.84, 2.02, -3.82, rustIronMat, false);
+  addStaticBox(0.05, 0.09, 0.09, 1.94, 2.02, -3.82, rustIronMat, false);
+  // Subtle recessed warm bulkhead light on balcony soffit
+  const balcLampDome = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.09, 0.11, 0.05, 12)),
+    track(new THREE.MeshBasicMaterial({ color: '#ffd99e' })),
+  );
+  balcLampDome.position.set(-0.35, CEIL_Y - 0.025, -2.88);
+  scene.add(balcLampDome);
+  const balconyTowelSim = createClothSim(track, 0.42, 0.6, towelMat, 7, 9, 0.0);
+  balconyTowelSim.mesh.position.set(-1.95, 2.02 - 0.3, -3.82);
+  scene.add(balconyTowelSim.mesh);
 
   // Rich, Detailed Rainy Night Neighborhood Exterior Outside Balcony!
   const exterior = buildRoom202Exterior(scene, maxAniso, BALC_Y, -2.95, 2.05, -4.15, -2.4);
@@ -950,9 +1057,12 @@ export async function createRoom202Scene(
   intercomScreen.position.set(0.66, 1.42, 4.956);
   scene.add(intercom, intercomScreen);
 
-  // Genkan Shoe Rack (`下駄箱`), sculpted slippers, sneakers & umbrella stand
-  addStaticBox(0.32, 0.92, 0.72, 1.78, GENKAN_Y + 0.46, 4.56, darkWoodMat, true, true, true);
-  addContactShadow(1.76, GENKAN_Y, 4.56, 0.56, 0.92);
+  // Sculpted Japanese Entryway Shoe Cabinet (`下駄箱` / Getabako) with louvered doors, open shoe cubby & key tray!
+  const getabako = buildGetabako(track, woodMat, darkWoodMat, chromeMat, porcelainMat, darkPlasticMat, indoorAcMat);
+  getabako.position.set(1.76, GENKAN_Y, 4.54);
+  scene.add(getabako);
+  physics.addStaticOrientedBox(1.76, GENKAN_Y + 0.47, 4.54, 0.18, 0.47, 0.41);
+  addContactShadow(1.74, GENKAN_Y, 4.54, 0.56, 0.98);
   // Sculpted indoor slippers resting neatly on hallway floor
   for (const sx of [0.28, 0.42]) {
     const slip = buildSlipper(track, towelMat, darkPlasticMat);
@@ -986,8 +1096,8 @@ export async function createRoom202Scene(
   addStaticBox(0.64, 0.045, 0.44, 1.63, MAIN_Y + 0.86, 3.64, stainlessMat, false, true);
   addStaticBox(0.14, 0.045, 0.46, 1.38, MAIN_Y + 0.86, 3.2, stainlessMat, false, true);
   addStaticBox(0.14, 0.045, 0.46, 1.88, MAIN_Y + 0.86, 3.2, stainlessMat, false, true);
-  // Hollow sink bottom & dark drain hole
-  addStaticBox(0.4, 0.02, 0.46, 1.63, MAIN_Y + 0.72, 3.2, stainlessMat, false, true);
+  // Hollow bright stainless sink bottom & dark drain hole
+  addStaticBox(0.4, 0.02, 0.46, 1.63, MAIN_Y + 0.72, 3.2, sinkBasinMat, false, true);
   const kDrain = new THREE.Mesh(track(new THREE.CylinderGeometry(0.032, 0.032, 0.025, 10)), rustIronMat);
   kDrain.position.set(1.63, MAIN_Y + 0.735, 3.2);
   scene.add(kDrain);
@@ -1007,16 +1117,18 @@ export async function createRoom202Scene(
   soapBottle.position.set(1.82, MAIN_Y + 0.882, 3.5);
   soapBottle.rotation.y = -Math.PI * 0.5;
   scene.add(kSpout, kKnobL, kKnobR, soapBottle);
-  // Sculpted Japanese Rice Cooker (`炊飯器`) & brushed-steel electric kettle on kitchen counter
+  // Sculpted Japanese Rice Cooker (`炊飯器`) & single-burner countertop gas stove (`コンロ`) + electric kettle!
   const riceCooker = buildRiceCooker(track, indoorAcMat, porcelainMat, stainlessMat, darkPlasticMat);
   riceCooker.position.set(1.66, MAIN_Y + 0.882, 3.68);
   riceCooker.rotation.y = Math.PI;
+  const gasStove = buildSingleBurnerStove(track, stainlessMat, darkPlasticMat, chromeMat);
+  gasStove.position.set(1.64, MAIN_Y + 0.882, 2.86);
   const kettle = buildKettle(track, stainlessMat, darkPlasticMat);
-  kettle.position.set(1.72, MAIN_Y + 0.882, 2.82);
+  kettle.position.set(1.64, MAIN_Y + 0.968, 2.86);
   kettle.rotation.y = 0.4;
-  scene.add(riceCooker, kettle);
+  scene.add(riceCooker, gasStove, kettle);
   addContactShadow(1.66, MAIN_Y + 0.88, 3.68, 0.34, 0.34, 0.45);
-  addContactShadow(1.72, MAIN_Y + 0.88, 2.82, 0.24, 0.24, 0.42);
+  addContactShadow(1.64, MAIN_Y + 0.88, 2.86, 0.34, 0.36, 0.42);
   let kitchenWaterOn = false;
 
   const cabPivot = new THREE.Group();
@@ -1063,23 +1175,35 @@ export async function createRoom202Scene(
   let fridgeT = 0;
 
   // ---- 6. ROOMY FULL UNIT BATH (`ユニットバス`) ----
-  // Wide 0.95m doorway: Z 2.40..3.35
-  addStaticBox(0.1, CEIL_Y, 0.34, -1.65, CEIL_Y * 0.5, 2.25, bathWallMat, true, true);
-  addStaticBox(0.1, CEIL_Y, 0.72, -1.65, CEIL_Y * 0.5, 3.71, bathWallMat, true, true);
-  addStaticBox(0.1, CEIL_Y - 2.08, 0.98, -1.65, 2.08 + (CEIL_Y - 2.08) * 0.5, 2.88, bathWallMat, true, true);
-  // Outer walls
-  addStaticBox(0.1, CEIL_Y, 2.0, -4.14, CEIL_Y * 0.5, 3.07, bathWallMat, true, true);
-  addStaticBox(2.54, CEIL_Y, 0.1, -2.88, CEIL_Y * 0.5, 2.08, bathWallMat, true, true);
-  addStaticBox(2.54, CEIL_Y, 0.1, -2.88, CEIL_Y * 0.5, 4.08, bathWallMat, true, true);
+  // Cleanly separated north tiled wall at Z=2.14 (Z 2.10..2.18) -> ZERO bleed into Bedroom wall (Z 2.03..2.09)!
+  // Wide 0.91m doorway: Z 2.44..3.35
+  addStaticBox(0.1, CEIL_Y + 0.04, 0.34, -1.65, CEIL_Y * 0.5, 2.27, bathWallMat, true, true);
+  addStaticBox(0.1, CEIL_Y + 0.04, 0.78, -1.65, CEIL_Y * 0.5, 3.74, bathWallMat, true, true);
+  addStaticBox(0.1, CEIL_Y - 2.08, 0.91, -1.65, 2.08 + (CEIL_Y - 2.08) * 0.5, 2.895, bathWallMat, true, true);
+  // Outer tiled walls
+  addStaticBox(0.1, CEIL_Y + 0.04, 2.04, -4.14, CEIL_Y * 0.5, 3.11, bathWallMat, true, true);
+  addStaticBox(2.54, CEIL_Y + 0.04, 0.08, -2.88, CEIL_Y * 0.5, 2.14, bathWallMat, true, true);
+  addStaticBox(2.54, CEIL_Y + 0.04, 0.1, -2.88, CEIL_Y * 0.5, 4.08, bathWallMat, true, true);
+  // Clean PVC doorway frame trim
+  addStaticBox(0.12, 2.0, 0.04, -1.65, MAIN_Y + 0.97, 2.43, aluMat, false, true);
+  addStaticBox(0.12, 2.0, 0.04, -1.65, MAIN_Y + 0.97, 3.36, aluMat, false, true);
+  addStaticBox(0.12, 0.045, 0.97, -1.65, 2.08, 2.895, aluMat, false, true);
 
   // Hinged frosted PVC door rotating -1.48 rad inward into Unit Bath (-X)
   const bathDoorPivot = new THREE.Group();
   bathDoorPivot.position.set(-1.65, MAIN_Y + 0.97, 2.44);
   const bathDoorLeaf = new THREE.Mesh(track(new THREE.BoxGeometry(0.04, 1.94, 0.89)), bathDoorMat);
   bathDoorLeaf.position.set(0, 0, 0.445);
-  const bdHandle = new THREE.Mesh(track(new THREE.BoxGeometry(0.09, 0.03, 0.08)), chromeMat);
-  bdHandle.position.set(0.035, 0.0, 0.8);
-  bathDoorPivot.add(bathDoorLeaf, bdHandle);
+  // Sculpted brushed chrome lever handle with round escutcheon rosette
+  const bdPlate = new THREE.Mesh(track(new THREE.CylinderGeometry(0.026, 0.026, 0.056, 12)), chromeMat);
+  bdPlate.rotation.z = Math.PI / 2;
+  bdPlate.position.set(0.0, 0.0, 0.8);
+  const bdLever = new THREE.Mesh(track(new THREE.CylinderGeometry(0.009, 0.011, 0.11, 8)), chromeMat);
+  bdLever.rotation.x = Math.PI / 2;
+  bdLever.position.set(0.036, 0.0, 0.75);
+  const bdLeverIn = bdLever.clone();
+  bdLeverIn.position.x = -0.036;
+  bathDoorPivot.add(bathDoorLeaf, bdPlate, bdLever, bdLeverIn);
   scene.add(bathDoorPivot);
   physics.addDynamicBoxBinding('bath-door', bathDoorLeaf, [0.02, 0.97, 0.445]);
   let bathDoorOpen = false;
@@ -1117,9 +1241,9 @@ export async function createRoom202Scene(
   scene.add(shBar, shHead, shHose);
   let showerOn = false;
 
-  // Molded Japanese bath stool (`風呂椅子`), washbasin bucket (`洗面器`) & 2 shampoo bottles on tub rim
-  const bStool = new THREE.Mesh(track(new THREE.BoxGeometry(0.28, 0.24, 0.22)), indoorAcMat);
-  bStool.position.set(-2.98, BATH_Y + 0.12, 3.16);
+  // Sculpted Japanese arched bath stool (`風呂椅子`), washbasin bucket (`洗面器`) & 2 shampoo bottles on tub rim
+  const bStool = buildBathStool(track, indoorAcMat, darkPlasticMat);
+  bStool.position.set(-2.98, BATH_Y, 3.16);
   const basinProfile = [
     new THREE.Vector2(0.0, 0.0),
     new THREE.Vector2(0.09, 0.0),
@@ -1129,7 +1253,7 @@ export async function createRoom202Scene(
     new THREE.Vector2(0.0, 0.012),
   ];
   const washBasin = new THREE.Mesh(track(new THREE.LatheGeometry(basinProfile, 14)), porcelainMat);
-  washBasin.position.set(-2.98, BATH_Y + 0.24, 3.16);
+  washBasin.position.set(-2.98, BATH_Y + 0.23, 3.16);
   const shBottle1 = buildPumpBottle(
     track,
     physMat({ color: '#2b5575', roughness: 0.28, clearcoat: 0.72 }),
@@ -1149,47 +1273,49 @@ export async function createRoom202Scene(
   shBottle2.position.set(-3.24, BATH_Y + 0.48, 2.59);
   shBottle2.rotation.y = Math.PI * 0.5;
   scene.add(bStool, washBasin, shBottle1, shBottle2);
-  addContactShadow(-2.98, BATH_Y, 3.16, 0.42, 0.36);
+  addContactShadow(-2.98, BATH_Y, 3.16, 0.44, 0.38);
 
-  // Sculpted Recessed Bathroom Sink Vanity (shifted west & shallower so inward bath door never clips!)
-  addStaticBox(0.48, 0.05, 0.28, -2.68, BATH_Y + 0.78, 2.27, porcelainMat, true, true);
-  addStaticBox(0.48, 0.11, 0.05, -2.68, BATH_Y + 0.84, 2.39, porcelainMat, false, true);
-  addStaticBox(0.05, 0.11, 0.28, -2.9, BATH_Y + 0.84, 2.27, porcelainMat, false, true);
-  addStaticBox(0.05, 0.11, 0.28, -2.46, BATH_Y + 0.84, 2.27, porcelainMat, false, true);
+  // Sculpted Recessed Bathroom Sink Vanity (mounted cleanly flush on tile wall Z=2.18, shifted west X=-2.78)
+  addStaticBox(0.48, 0.05, 0.28, -2.78, BATH_Y + 0.78, 2.33, porcelainMat, true, true);
+  addStaticBox(0.48, 0.11, 0.05, -2.78, BATH_Y + 0.84, 2.45, porcelainMat, false, true);
+  addStaticBox(0.05, 0.11, 0.28, -3.0, BATH_Y + 0.84, 2.33, porcelainMat, false, true);
+  addStaticBox(0.05, 0.11, 0.28, -2.56, BATH_Y + 0.84, 2.33, porcelainMat, false, true);
   const sCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-2.68, BATH_Y + 0.82, 2.16),
-    new THREE.Vector3(-2.68, BATH_Y + 0.98, 2.17),
-    new THREE.Vector3(-2.68, BATH_Y + 1.0, 2.25),
-    new THREE.Vector3(-2.68, BATH_Y + 0.95, 2.28),
+    new THREE.Vector3(-2.78, BATH_Y + 0.82, 2.22),
+    new THREE.Vector3(-2.78, BATH_Y + 0.98, 2.23),
+    new THREE.Vector3(-2.78, BATH_Y + 1.0, 2.31),
+    new THREE.Vector3(-2.78, BATH_Y + 0.95, 2.34),
   ]);
   const bFaucet = new THREE.Mesh(track(new THREE.TubeGeometry(sCurve, 10, 0.011, 6, false)), chromeMat);
   const trapCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-2.68, BATH_Y + 0.75, 2.27),
-    new THREE.Vector3(-2.68, BATH_Y + 0.56, 2.27),
-    new THREE.Vector3(-2.68, BATH_Y + 0.52, 2.19),
-    new THREE.Vector3(-2.68, BATH_Y + 0.6, 2.12),
+    new THREE.Vector3(-2.78, BATH_Y + 0.75, 2.33),
+    new THREE.Vector3(-2.78, BATH_Y + 0.56, 2.33),
+    new THREE.Vector3(-2.78, BATH_Y + 0.52, 2.25),
+    new THREE.Vector3(-2.78, BATH_Y + 0.6, 2.18),
   ]);
   const sTrap = new THREE.Mesh(track(new THREE.TubeGeometry(trapCurve, 10, 0.018, 6, false)), chromeMat);
   const mirrorFrame = new THREE.Mesh(track(new THREE.BoxGeometry(0.54, 0.62, 0.03)), aluMat);
-  mirrorFrame.position.set(-2.68, BATH_Y + 1.36, 2.13);
+  mirrorFrame.position.set(-2.78, BATH_Y + 1.36, 2.195);
   const bathMirror = new THREE.Mesh(
     track(new THREE.PlaneGeometry(0.48, 0.56)),
-    physMat({
-      color: '#5a6b70',
-      metalness: 0.96,
-      roughness: 1.0,
+    mat({
+      color: '#768c94',
+      metalness: 0.95,
+      roughness: 0.75,
       roughnessMap: mirrorRoughTex,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.4,
     }),
   );
-  bathMirror.position.set(-2.68, BATH_Y + 1.36, 2.148);
+  bathMirror.position.set(-2.78, BATH_Y + 1.36, 2.212);
   const towelRail = new THREE.Mesh(track(new THREE.CylinderGeometry(0.01, 0.01, 0.44, 6)), chromeMat);
   towelRail.rotation.z = Math.PI / 2;
-  towelRail.position.set(-3.16, BATH_Y + 1.08, 2.18);
-  scene.add(bFaucet, sTrap, mirrorFrame, bathMirror, towelRail);
+  towelRail.position.set(-3.36, BATH_Y + 1.08, 2.24);
+  // Real-time cloth-simulated bathroom hand towel draped over towel rail!
+  const bathTowelSim = createClothSim(track, 0.34, 0.42, towelMat, 6, 8, 2.1);
+  bathTowelSim.mesh.position.set(-3.36, BATH_Y + 1.08 - 0.21, 2.25);
+  scene.add(bFaucet, sTrap, mirrorFrame, bathMirror, towelRail, bathTowelSim.mesh);
 
-  // Sculpted LatheGeometry Japanese Toilet (pedestal + curved bowl + seat ring + lid + tank + flush lever)
+  // Sculpted LatheGeometry Japanese Toilet + chrome dual flush button + wall toilet paper dispenser
   const toiletGroup = new THREE.Group();
   toiletGroup.position.set(-2.32, BATH_Y, 3.68);
   const bowlProfile = [
@@ -1212,21 +1338,32 @@ export async function createRoom202Scene(
   tank.position.set(0, 0.56, 0.22);
   const tankLid = new THREE.Mesh(track(new THREE.BoxGeometry(0.41, 0.04, 0.21)), porcelainMat);
   tankLid.position.set(0, 0.76, 0.22);
+  const flushBtn = new THREE.Mesh(track(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 10)), chromeMat);
+  flushBtn.position.set(0, 0.784, 0.22);
   const flushLever = new THREE.Mesh(track(new THREE.BoxGeometry(0.07, 0.018, 0.03)), chromeMat);
   flushLever.position.set(0.21, 0.66, 0.18);
-  toiletGroup.add(bowl, seatRing, tank, tankLid, flushLever);
+  toiletGroup.add(bowl, seatRing, tank, tankLid, flushBtn, flushLever);
   scene.add(toiletGroup);
+  const tpHolder = buildToiletPaperDispenser(track, chromeMat, sheetMat, darkWoodMat);
+  tpHolder.position.set(-1.71, BATH_Y + 0.64, 3.68);
+  tpHolder.rotation.y = Math.PI;
+  scene.add(tpHolder);
   physics.world.createCollider(rapier.ColliderDesc.cuboid(0.21, 0.38, 0.32).setTranslation(-2.32, BATH_Y + 0.38, 3.74));
 
   // ---- 7. MAIN ROOM PROPS (OPEN WALKABLE LANES!) ----
   addStaticBox(0.96, 0.045, 0.68, 0.15, MAIN_Y + 0.32, -0.55, woodMat, true, true, true);
+  // Tapered turned wooden chabudai legs (replaces square block legs!)
   for (const [lx, lz] of [
-    [-0.4, -0.26],
-    [0.4, -0.26],
-    [-0.4, 0.26],
-    [0.4, 0.26],
+    [-0.4, -0.25],
+    [0.4, -0.25],
+    [-0.4, 0.25],
+    [0.4, 0.25],
   ]) {
-    addStaticBox(0.05, 0.3, 0.05, 0.15 + lx, MAIN_Y + 0.15, -0.55 + lz, darkWoodMat, false, true, true);
+    const leg = new THREE.Mesh(track(new THREE.CylinderGeometry(0.026, 0.018, 0.3, 10)), darkWoodMat);
+    leg.position.set(0.15 + lx, MAIN_Y + 0.15, -0.55 + lz);
+    leg.castShadow = true;
+    leg.receiveShadow = true;
+    scene.add(leg);
   }
   // Sculpted lathed ceramic teacup, ashtray & yellowed Japanese newspaper on chabudai
   const cupProfile = [
@@ -1427,11 +1564,11 @@ export async function createRoom202Scene(
   bathSwitch.position.set(-1.59, 1.24, 2.3);
   scene.add(bathSwitch);
 
-  // ---- 10. LIGHTING RIG ----
-  const hemi = new THREE.HemisphereLight('#2d425c', '#0b0a08', 0.18);
+  // ---- 10. AAA CINEMATIC HORROR LIGHTING RIG (high contrast + specular shoulder beam + moonlight shaft!) ----
+  const hemi = new THREE.HemisphereLight('#3e5878', '#1f1914', 0.26);
   scene.add(hemi);
 
-  const moonDir = new THREE.DirectionalLight('#7aaad9', 1.55);
+  const moonDir = new THREE.DirectionalLight('#7eaee0', 1.85);
   moonDir.position.set(-1.6, 4.2, -6.5);
   moonDir.target.position.set(-0.3, 0.1, 0.8);
   moonDir.castShadow = !isSoftwareGl;
@@ -1442,15 +1579,41 @@ export async function createRoom202Scene(
   moonDir.shadow.camera.right = 5.2;
   moonDir.shadow.camera.top = 5.2;
   moonDir.shadow.camera.bottom = -5.2;
-  moonDir.shadow.bias = -0.0004;
-  moonDir.shadow.normalBias = 0.018;
-  moonDir.shadow.radius = 2.5;
+  moonDir.shadow.bias = -0.0005;
+  moonDir.shadow.normalBias = 0.02;
   scene.add(moonDir, moonDir.target);
 
+  // Subtle volumetric moonlight shaft streaming through the sliding balcony window across tatami
+  const moonShaftMat = track(
+    new THREE.MeshBasicMaterial({
+      color: '#4674a6',
+      transparent: true,
+      opacity: 0.055,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    }),
+  );
+  for (const sx of [-0.95, 0.25]) {
+    const shaft = new THREE.Mesh(track(new THREE.PlaneGeometry(1.15, 2.9)), moonShaftMat);
+    shaft.position.set(sx, 0.92, -1.28);
+    shaft.rotation.x = -0.78;
+    scene.add(shaft);
+  }
+
+  // Soft handheld/shoulder flashlight specular relief light aligned to camera gaze (zero extra shadows!)
+  const lookSpot = new THREE.SpotLight('#d8e6f4', 1.45, 7.8, 0.62, 0.88, 1.5);
+  scene.add(lookSpot, lookSpot.target);
+
+  // Soft warm bulkhead light under balcony roof overhang
+  const balconyLight = new THREE.PointLight('#ffd69a', 2.6, 6.2, 1.8);
+  balconyLight.position.set(-0.35, CEIL_Y - 0.18, -2.95);
+  scene.add(balconyLight);
+
   // Ceiling circular fluorescent fixture + canopy + pull cord
-  const canopy = new THREE.Mesh(track(new THREE.CylinderGeometry(0.11, 0.14, 0.06, 12)), mat({ color: '#45433e', roughness: 0.7 }));
+  const canopy = new THREE.Mesh(track(new THREE.CylinderGeometry(0.11, 0.14, 0.06, 12)), mat({ color: '#58554e', roughness: 0.7 }));
   canopy.position.set(-0.35, CEIL_Y - 0.03, -0.15);
-  const mainTubeMat = track(new THREE.MeshBasicMaterial({ color: '#e6d6b0' }));
+  const mainTubeMat = track(new THREE.MeshBasicMaterial({ color: '#f6e8c8' }));
   const mainTube = new THREE.Mesh(track(new THREE.TorusGeometry(0.24, 0.024, 8, 24)), mainTubeMat);
   mainTube.rotation.x = Math.PI / 2;
   mainTube.position.set(-0.35, CEIL_Y - 0.07, -0.15);
@@ -1458,17 +1621,24 @@ export async function createRoom202Scene(
   pullCord.position.set(-0.35, CEIL_Y - 0.28, -0.15);
   scene.add(canopy, mainTube, pullCord);
 
-  const mainLight = new THREE.PointLight('#d6b989', 5.8, 7.6, 2);
-  mainLight.position.set(-0.35, CEIL_Y - 0.2, -0.15);
+  const mainLight = new THREE.PointLight('#f2e2c2', 8.2, 10.2, 1.85);
+  mainLight.position.set(-0.35, CEIL_Y - 0.22, -0.15);
   scene.add(mainLight);
   let mainLightOn = true;
 
-  const hallLight = new THREE.PointLight('#7db0a4', 2.8, 5.4, 2);
-  hallLight.position.set(0.05, CEIL_Y - 0.18, 3.35);
+  const hallLight = new THREE.PointLight('#a4cfc4', 4.8, 7.2, 1.85);
+  hallLight.position.set(0.05, CEIL_Y - 0.2, 3.35);
   scene.add(hallLight);
   let hallLightOn = true;
 
-  const bathLight = new THREE.PointLight('#8db2be', 0, 5.0, 2);
+  // Bath ceiling light fixture dome + dim ambient glow even before flipping switch, bright when ON!
+  const bathFixture = new THREE.Mesh(
+    track(new THREE.CylinderGeometry(0.1, 0.12, 0.05, 12)),
+    track(new THREE.MeshBasicMaterial({ color: '#b4d6e0' })),
+  );
+  bathFixture.position.set(-2.85, CEIL_Y - 0.025, 3.05);
+  scene.add(bathFixture);
+  const bathLight = new THREE.PointLight('#b8dce6', 1.4, 6.2, 1.8);
   bathLight.position.set(-2.85, CEIL_Y - 0.22, 3.05);
   scene.add(bathLight);
   let bathLightOn = false;
@@ -1807,15 +1977,21 @@ export async function createRoom202Scene(
       mailFlapPivot.rotation.x = mailFlapT * 1.15;
 
       curtainsT = moveDoor(curtainsT, curtainsClosed ? 1 : 0, 1.8);
-      const windSway = balconyDoorT > 0.15 ? Math.sin(simTime * 2.6) * 0.06 * balconyDoorT : 0;
-      curtainL.position.x = -1.54 + curtainsT * 0.62;
-      curtainR.position.x = 0.84 - curtainsT * 0.62;
+      const windSway = balconyDoorT > 0.15 ? Math.sin(simTime * 2.6) * 0.045 * balconyDoorT : 0;
+      const cScale = 0.42 + curtainsT * 0.58;
+      curtainL.scale.x = cScale;
+      curtainR.scale.x = cScale;
+      curtainL.position.x = -1.62 + curtainsT * 0.5;
+      curtainR.position.x = 0.92 - curtainsT * 0.5;
       curtainL.rotation.x = windSway;
       curtainR.rotation.x = -windSway * 0.85;
-      towelPivot.rotation.x = Math.sin(simTime * 2.1) * 0.14 + Math.sin(simTime * 5.2) * 0.03;
+      // Live real-time cloth simulations (outdoor balcony gust + damp bathroom towel)
+      balconyTowelSim.update(simTime, 0.048);
+      bathTowelSim.update(simTime, bathDoorT * 0.018 + 0.004);
 
-      // Live ticking clock minute hand
-      minHandPivot.rotation.z = -Math.floor(simTime) * (Math.PI / 30);
+      // Live ticking clock second & minute hands
+      secHandPivot.rotation.z = -simTime * (Math.PI / 30);
+      minHandPivot.rotation.z = -simTime * (Math.PI / 1800) - 0.4;
 
       if (kinematicDirty) physics.syncDynamicBindings();
 
@@ -1846,16 +2022,21 @@ export async function createRoom202Scene(
 
       camera.position.set(feetPos.x, eyeY + bobY, feetPos.z);
       camera.rotation.set(pitch, yaw, 0);
+      // Sync shoulder specular flashlight beam along view direction
+      camera.getWorldDirection(forwardVec);
+      lookSpot.position.set(camera.position.x + Math.cos(yaw) * 0.14, camera.position.y - 0.12, camera.position.z - Math.sin(yaw) * 0.14);
+      lookSpot.target.position.copy(camera.position).addScaledVector(forwardVec, 3.2);
 
       audio.setRainOutdoor(balconyDoorT > 0.25 || feetPos.z < -2.4);
 
       const mainPowered = powerOn && mainLightOn;
-      const flicker = mainPowered && Math.sin(simTime * 19.3) * Math.sin(simTime * 7.1) > 0.96 ? 0.55 : 1.0;
-      mainLight.intensity = mainPowered ? 5.8 * flicker : 0;
-      mainTubeMat.color.set(mainPowered ? (flicker < 1 ? '#b0a280' : '#e6d6b0') : '#292924');
-      hallLight.intensity = powerOn && hallLightOn ? 2.8 : 0;
-      bathLight.intensity = powerOn && bathLightOn ? 3.8 : 0;
-      fridgeLight.intensity = powerOn && fridgeT > 0.08 ? 1.8 * Math.min(1, fridgeT * 1.4) : 0;
+      const flicker = mainPowered && Math.sin(simTime * 19.3) * Math.sin(simTime * 7.1) > 0.96 ? 0.62 : 1.0;
+      mainLight.intensity = mainPowered ? 8.2 * flicker : 0;
+      mainTubeMat.color.set(mainPowered ? (flicker < 1 ? '#bfb290' : '#f6e8c8') : '#292924');
+      hallLight.intensity = powerOn && hallLightOn ? 4.8 : 0;
+      bathLight.intensity = powerOn && bathLightOn ? 6.2 : powerOn ? 1.15 : 0;
+      bathFixture.visible = powerOn;
+      fridgeLight.intensity = powerOn && fridgeT > 0.08 ? 2.1 * Math.min(1, fridgeT * 1.4) : 0;
 
       const tvActive = powerOn && tvOn;
       tvScreenUniforms.uTime.value = simTime;
@@ -1918,7 +2099,7 @@ export async function createRoom202Scene(
     setSettings(next: GameSettings) {
       settings = next;
       audio.updateSettings(next);
-      renderer.toneMappingExposure = 0.78 + next.brightness * 0.56;
+      renderer.toneMappingExposure = 0.94 + next.brightness * 0.52;
     },
     setTouchMove(x: number, y: number) {
       touchMoveX = x;

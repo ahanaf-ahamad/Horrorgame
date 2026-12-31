@@ -848,3 +848,414 @@ export function buildIndoorAC(
   return g;
 }
 
+/** Sculpted 3D pleated Japanese heavy linen curtain panel with curved folds & top rod rings. */
+export function buildPleatedCurtain(
+  track: <T extends { dispose: () => void }>(r: T) => T,
+  width: number,
+  height: number,
+  clothMat: THREE.Material,
+  ringMat: THREE.Material,
+  pleats = 6,
+): THREE.Group {
+  const g = new THREE.Group();
+  const geom = track(new THREE.PlaneGeometry(width, height, 28, 6));
+  const pos = geom.getAttribute('position');
+  for (let i = 0; i < pos.count; i++) {
+    const px = pos.getX(i);
+    const py = pos.getY(i);
+    // 0 at top rod, 1 at bottom floor hem
+    const v = 1 - (py + height * 0.5) / height;
+    const u = (px + width * 0.5) / width;
+    // Deep crisp S-pleat folds that relax and flare slightly toward the floor hem
+    const foldAmp = 0.032 + v * 0.022;
+    const wave = Math.sin(u * Math.PI * 2 * pleats) * foldAmp;
+    const secondary = Math.sin(u * Math.PI * 2 * pleats * 2 + 0.6) * 0.004 * v;
+    pos.setZ(i, wave + secondary);
+    // Subtle pinched heading tuck near top rings
+    const gather = 1 - (1 - v) * 0.03;
+    pos.setX(i, px * gather);
+  }
+  geom.computeVertexNormals();
+  const fabric = new THREE.Mesh(geom, clothMat);
+  fabric.position.y = -height * 0.5;
+  fabric.castShadow = true;
+  fabric.receiveShadow = true;
+  g.add(fabric);
+
+  // Subtle brass/iron sliding rings hooked along the curtain rod
+  const ringCount = pleats + 1;
+  for (let i = 0; i < ringCount; i++) {
+    const rx = -width * 0.46 + (i / (ringCount - 1)) * width * 0.92;
+    const ring = new THREE.Mesh(track(new THREE.TorusGeometry(0.021, 0.004, 6, 12)), ringMat);
+    ring.rotation.y = Math.PI / 2;
+    ring.position.set(rx, 0.012, 0.0);
+    g.add(ring);
+  }
+  return g;
+}
+
+/** Realistic 3D turned walnut Japanese wall clock with raised bezel, glass lens & sweeping second hand. */
+export function buildWallClock(
+  track: <T extends { dispose: () => void }>(r: T) => T,
+  faceTex: THREE.Texture,
+  woodFrameMat: THREE.Material,
+  metalMat: THREE.Material,
+): { group: THREE.Group; minHandPivot: THREE.Group; secHandPivot: THREE.Group } {
+  const group = new THREE.Group();
+
+  // Deep solid wooden clock casing
+  const body = new THREE.Mesh(track(new THREE.CylinderGeometry(0.185, 0.19, 0.044, 28)), woodFrameMat);
+  body.rotation.x = Math.PI / 2;
+  body.castShadow = true;
+  group.add(body);
+
+  // Rounded front bezel ring
+  const bezel = new THREE.Mesh(track(new THREE.TorusGeometry(0.176, 0.014, 10, 28)), woodFrameMat);
+  bezel.position.z = 0.022;
+  group.add(bezel);
+
+  // Inner metallic accent ring
+  const trim = new THREE.Mesh(track(new THREE.TorusGeometry(0.164, 0.004, 8, 28)), metalMat);
+  trim.position.z = 0.025;
+  group.add(trim);
+
+  // Recessed cream clock dial
+  const face = new THREE.Mesh(
+    track(new THREE.CircleGeometry(0.164, 28)),
+    track(new THREE.MeshStandardMaterial({ map: faceTex, roughness: 0.62 })),
+  );
+  face.position.z = 0.023;
+  group.add(face);
+
+  // Hour, minute, and slender red second hand
+  const handMat = track(new THREE.MeshStandardMaterial({ color: '#141311', roughness: 0.45, metalness: 0.25 }));
+  const hourHand = new THREE.Mesh(track(new THREE.BoxGeometry(0.011, 0.082, 0.004)), handMat);
+  hourHand.position.set(-0.02, 0.028, 0.028);
+  hourHand.rotation.z = 0.55;
+  group.add(hourHand);
+
+  const minHandPivot = new THREE.Group();
+  minHandPivot.position.z = 0.032;
+  const minHand = new THREE.Mesh(track(new THREE.BoxGeometry(0.007, 0.122, 0.004)), handMat);
+  minHand.position.y = 0.048;
+  minHandPivot.add(minHand);
+  group.add(minHandPivot);
+
+  const secHandPivot = new THREE.Group();
+  secHandPivot.position.z = 0.036;
+  const secHand = new THREE.Mesh(
+    track(new THREE.BoxGeometry(0.003, 0.135, 0.003)),
+    track(new THREE.MeshStandardMaterial({ color: '#9e2626', roughness: 0.4 })),
+  );
+  secHand.position.y = 0.05;
+  secHandPivot.add(secHand);
+  group.add(secHandPivot);
+
+  // Central brass pin cap
+  const pin = new THREE.Mesh(track(new THREE.CylinderGeometry(0.009, 0.009, 0.01, 10)), metalMat);
+  pin.rotation.x = Math.PI / 2;
+  pin.position.z = 0.036;
+  group.add(pin);
+
+  // Subtle curved protective glass front cover
+  const lens = new THREE.Mesh(
+    track(new THREE.CircleGeometry(0.165, 24)),
+    track(new THREE.MeshStandardMaterial({ color: '#dce8f0', transparent: true, opacity: 0.08, roughness: 0.08, metalness: 0.3, depthWrite: false })),
+  );
+  lens.position.z = 0.04;
+  group.add(lens);
+
+  return { group, minHandPivot, secHandPivot };
+}
+
+/**
+ * Unmistakable sculpted Japanese entryway shoe cabinet (`下駄箱` / getabako):
+ * recessed plinth base, twin framed louvered doors with brushed handles,
+ * overhanging countertop, open upper shoe shelf with spare sneaker, and ceramic key tray.
+ */
+export function buildGetabako(
+  track: <T extends { dispose: () => void }>(r: T) => T,
+  woodMat: THREE.Material,
+  darkWoodMat: THREE.Material,
+  metalMat: THREE.Material,
+  ceramicMat: THREE.Material,
+  shoeMat: THREE.Material,
+  soleMat: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+  // Width along Z = 0.78m, Depth along X = 0.34m (faces -X toward hallway/genkan), Height = 0.94m
+
+  // Recessed darker toe-kick plinth
+  const plinth = new THREE.Mesh(track(new THREE.BoxGeometry(0.28, 0.08, 0.74)), darkWoodMat);
+  plinth.position.set(0.02, 0.04, 0);
+  g.add(plinth);
+
+  // Main carcass back/sides/dividers (leaves open cubby niche above doors!)
+  const back = new THREE.Mesh(track(new THREE.BoxGeometry(0.025, 0.84, 0.78)), darkWoodMat);
+  back.position.set(0.155, 0.5, 0);
+  const sideN = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.84, 0.03)), woodMat);
+  sideN.position.set(0.0, 0.5, -0.375);
+  const sideS = sideN.clone();
+  sideS.position.z = 0.375;
+  const botShelf = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.028, 0.74)), woodMat);
+  botShelf.position.set(0.0, 0.094, 0);
+  // Shelf dividing lower enclosed cabinet from upper open cubby
+  const midShelf = new THREE.Mesh(track(new THREE.BoxGeometry(0.32, 0.028, 0.74)), woodMat);
+  midShelf.position.set(0.0, 0.68, 0);
+  g.add(back, sideN, sideS, botShelf, midShelf);
+
+  // Chamfered overhanging top countertop ledge
+  const topSlab = new THREE.Mesh(track(new THREE.BoxGeometry(0.355, 0.036, 0.82)), darkWoodMat);
+  topSlab.position.set(-0.01, 0.922, 0);
+  topSlab.castShadow = true;
+  topSlab.receiveShadow = true;
+  g.add(topSlab);
+
+  // Twin inset framed cabinet doors with subtle vertical slats & brushed metal handles
+  for (const dir of [-1, 1]) {
+    const dz = dir * 0.175;
+    const door = new THREE.Mesh(track(new THREE.BoxGeometry(0.022, 0.56, 0.34)), woodMat);
+    door.position.set(-0.158, 0.388, dz);
+    g.add(door);
+    // Horizontal louver slat ribs to read unmistakably as a shoe cabinet
+    for (let s = 0; s < 5; s++) {
+      const slat = new THREE.Mesh(track(new THREE.BoxGeometry(0.008, 0.018, 0.24)), darkWoodMat);
+      slat.position.set(-0.171, 0.24 + s * 0.068, dz);
+      slat.rotation.z = 0.22;
+      g.add(slat);
+    }
+    const handle = new THREE.Mesh(track(new THREE.BoxGeometry(0.018, 0.085, 0.016)), metalMat);
+    handle.position.set(-0.18, 0.52, dir * 0.045);
+    g.add(handle);
+  }
+
+  // Visible spare pair of sneakers tucked neatly inside open upper cubby!
+  for (const sz of [-0.14, 0.02]) {
+    const shoe = buildSneaker(track, shoeMat, soleMat);
+    shoe.rotation.y = Math.PI * 0.5;
+    shoe.position.set(-0.01, 0.694, sz);
+    g.add(shoe);
+  }
+
+  // Ceramic key dish & tiny diffuser bottle on countertop so it clearly reads as entryway furniture
+  const tray = new THREE.Mesh(track(new THREE.CylinderGeometry(0.075, 0.06, 0.022, 14)), ceramicMat);
+  tray.position.set(-0.02, 0.951, -0.2);
+  const key = new THREE.Mesh(track(new THREE.BoxGeometry(0.012, 0.004, 0.048)), metalMat);
+  key.position.set(-0.02, 0.964, -0.2);
+  key.rotation.y = 0.6;
+  const jar = new THREE.Mesh(track(new THREE.CylinderGeometry(0.032, 0.034, 0.078, 12)), ceramicMat);
+  jar.position.set(0.02, 0.979, 0.22);
+  const reed1 = new THREE.Mesh(track(new THREE.CylinderGeometry(0.002, 0.002, 0.14, 4)), darkWoodMat);
+  reed1.position.set(0.02, 1.04, 0.22);
+  reed1.rotation.z = 0.16;
+  const reed2 = reed1.clone();
+  reed2.rotation.z = -0.18;
+  reed2.rotation.x = 0.1;
+  g.add(tray, key, jar, reed1, reed2);
+
+  return g;
+}
+
+export interface ClothSimInstance {
+  mesh: THREE.Mesh;
+  update: (simTime: number, windStrength: number) => void;
+}
+
+/**
+ * Lightweight real-time vertex Cloth Simulation (multi-frequency billowing + gravity sag + live vertex normals)
+ * for hanging towels & curtain hems at smooth 60fps mobile cost.
+ */
+export function createClothSim(
+  track: <T extends { dispose: () => void }>(r: T) => T,
+  width: number,
+  height: number,
+  material: THREE.Material,
+  cols = 7,
+  rows = 9,
+  phaseOffset = 0,
+): ClothSimInstance {
+  const geom = track(new THREE.PlaneGeometry(width, height, cols, rows));
+  const pos = geom.getAttribute('position') as THREE.BufferAttribute;
+  const baseX = new Float32Array(pos.count);
+  const baseY = new Float32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    baseX[i] = pos.getX(i);
+    baseY[i] = pos.getY(i);
+  }
+  const mesh = new THREE.Mesh(geom, material);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+
+  let frameSkip = 0;
+  const update = (simTime: number, windStrength: number) => {
+    // Update every frame smoothly; only recompute normals for natural soft shading
+    frameSkip++;
+    const t = simTime + phaseOffset;
+    for (let i = 0; i < pos.count; i++) {
+      const x = baseX[i];
+      const y = baseY[i];
+      // Pin factor: 0 at top rod edge, 1.0 at bottom free hem
+      const pin = Math.max(0, 1 - (y + height * 0.5) / height);
+      const pinSq = pin * pin;
+      const crease = Math.sin(x * 19.0) * 0.012 * (0.35 + pin * 0.65);
+      const gust1 = Math.sin(t * 2.4 + x * 6.5 - pin * 3.1) * windStrength;
+      const gust2 = Math.cos(t * 4.9 - x * 11.0 + pin * 4.4) * (windStrength * 0.36);
+      const swayZ = crease + (gust1 + gust2) * pinSq;
+      const swingY = y - Math.abs(gust1) * 0.035 * pinSq;
+      const swingX = x + Math.sin(t * 1.9 + pin * 2.2) * (windStrength * 0.22) * pinSq;
+      pos.setXYZ(i, swingX, swingY, swayZ);
+    }
+    pos.needsUpdate = true;
+    if (frameSkip % 2 === 0) geom.computeVertexNormals();
+  };
+
+  update(0, 0.02);
+  return { mesh, update };
+}
+
+/** Realistic arched Japanese furo-isu bath stool with curved saddle top, oval drain cutout & rubber feet. */
+export function buildBathStool(
+  track: <T extends { dispose: () => void }>(r: T) => T,
+  bodyMat: THREE.Material,
+  rubberMat: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+
+  // Contoured saddle top (width X=0.31, depth Z=0.22)
+  const seatGeom = track(new THREE.BoxGeometry(0.31, 0.028, 0.22, 6, 1, 4));
+  const sp = seatGeom.getAttribute('position');
+  for (let i = 0; i < sp.count; i++) {
+    const px = sp.getX(i);
+    const pz = sp.getZ(i);
+    const dip = -Math.pow(px / 0.155, 2) * 0.018 + (1 - Math.pow(pz / 0.11, 2)) * 0.008;
+    sp.setY(i, sp.getY(i) + dip);
+  }
+  seatGeom.computeVertexNormals();
+  const seat = new THREE.Mesh(seatGeom, bodyMat);
+  seat.position.y = 0.228;
+  seat.castShadow = true;
+  seat.receiveShadow = true;
+  g.add(seat);
+
+  // Dark oval center drainage / grab slot
+  const slot = new THREE.Mesh(track(new THREE.CylinderGeometry(0.024, 0.024, 0.006, 12)), rubberMat);
+  slot.scale.set(1.6, 1, 0.75);
+  slot.position.set(0, 0.244, 0);
+  g.add(slot);
+
+  // 4 flared arched side legs + dark non-slip rubber pads
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const leg = new THREE.Mesh(track(new THREE.BoxGeometry(0.032, 0.23, 0.034)), bodyMat);
+      leg.position.set(sx * 0.125, 0.112, sz * 0.082);
+      leg.rotation.z = sx * -0.11;
+      leg.rotation.x = sz * 0.07;
+      leg.castShadow = true;
+      g.add(leg);
+
+      const foot = new THREE.Mesh(track(new THREE.BoxGeometry(0.038, 0.014, 0.04)), rubberMat);
+      foot.position.set(sx * 0.136, 0.007, sz * 0.088);
+      g.add(foot);
+    }
+  }
+  // Curved side brace arch connecting front/back legs
+  for (const sx of [-1, 1]) {
+    const brace = new THREE.Mesh(track(new THREE.BoxGeometry(0.022, 0.032, 0.165)), bodyMat);
+    brace.position.set(sx * 0.126, 0.16, 0);
+    g.add(brace);
+  }
+  return g;
+}
+
+/** Wall-mounted chrome toilet paper dispenser with white paper roll & hanging sheet tail. */
+export function buildToiletPaperDispenser(
+  track: <T extends { dispose: () => void }>(r: T) => T,
+  metalMat: THREE.Material,
+  paperMat: THREE.Material,
+  coreMat: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+  const bracket = new THREE.Mesh(track(new THREE.BoxGeometry(0.014, 0.06, 0.15)), metalMat);
+  const hood = new THREE.Mesh(track(new THREE.BoxGeometry(0.11, 0.01, 0.145)), metalMat);
+  hood.position.set(0.055, 0.062, 0);
+  const roll = new THREE.Mesh(track(new THREE.CylinderGeometry(0.048, 0.048, 0.112, 16)), paperMat);
+  roll.rotation.x = Math.PI / 2;
+  roll.position.set(0.058, 0.0, 0);
+  const core = new THREE.Mesh(track(new THREE.CylinderGeometry(0.018, 0.018, 0.116, 10)), coreMat);
+  core.rotation.x = Math.PI / 2;
+  core.position.set(0.058, 0.0, 0);
+  const sheet = new THREE.Mesh(track(new THREE.PlaneGeometry(0.11, 0.14)), paperMat);
+  sheet.rotation.y = Math.PI / 2;
+  sheet.position.set(0.104, -0.055, 0);
+  g.add(bracket, hood, roll, core, sheet);
+  return g;
+}
+
+/** Japanese single-burner countertop gas stove (`一口ガスコンロ`) with cast-iron trivet prongs & rotary knob. */
+export function buildSingleBurnerStove(
+  track: <T extends { dispose: () => void }>(r: T) => T,
+  steelMat: THREE.Material,
+  ironMat: THREE.Material,
+  brassMat: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(track(new THREE.BoxGeometry(0.28, 0.072, 0.3)), steelMat);
+  body.position.y = 0.036;
+  const dripTray = new THREE.Mesh(track(new THREE.CylinderGeometry(0.105, 0.095, 0.008, 16)), steelMat);
+  dripTray.position.y = 0.074;
+  const burnerCap = new THREE.Mesh(track(new THREE.CylinderGeometry(0.046, 0.05, 0.018, 14)), brassMat);
+  burnerCap.position.y = 0.084;
+  // 4 cast-iron pan trivet prongs (gotoku)
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+    const prong = new THREE.Mesh(track(new THREE.BoxGeometry(0.012, 0.022, 0.072)), ironMat);
+    prong.position.set(Math.cos(a) * 0.072, 0.088, Math.sin(a) * 0.072);
+    prong.rotation.y = -a + Math.PI / 2;
+    g.add(prong);
+  }
+  // Ignition dial on front (-X face)
+  const knob = new THREE.Mesh(track(new THREE.CylinderGeometry(0.016, 0.018, 0.02, 10)), ironMat);
+  knob.rotation.z = Math.PI / 2;
+  knob.position.set(-0.148, 0.038, 0.075);
+  g.add(body, dripTray, burnerCap, knob);
+  return g;
+}
+
+/** Tailored jacket/shirt draped on a wire coat hanger for oshiire / wall hook depth. */
+export function buildHangingShirt(
+  track: <T extends { dispose: () => void }>(r: T) => T,
+  clothMat: THREE.Material,
+  wireMat: THREE.Material,
+): THREE.Group {
+  const g = new THREE.Group();
+  const hook = new THREE.Mesh(track(new THREE.TorusGeometry(0.018, 0.0025, 5, 10, Math.PI * 1.3)), wireMat);
+  hook.position.y = 0.018;
+  const barL = new THREE.Mesh(track(new THREE.CylinderGeometry(0.003, 0.003, 0.21, 5)), wireMat);
+  barL.rotation.z = 1.24;
+  barL.position.set(-0.095, -0.028, 0);
+  const barR = barL.clone();
+  barR.rotation.z = -1.24;
+  barR.position.x = 0.095;
+
+  const torsoGeom = track(new THREE.CylinderGeometry(0.16, 0.19, 0.62, 10, 4));
+  const tp = torsoGeom.getAttribute('position');
+  for (let i = 0; i < tp.count; i++) {
+    const x = tp.getX(i);
+    const y = tp.getY(i);
+    const z = tp.getZ(i);
+    const pleat = Math.sin(x * 24.0) * 0.014 * Math.max(0, -y / 0.31);
+    tp.setXYZ(i, x * 1.28, y, z * 0.42 + pleat);
+  }
+  torsoGeom.computeVertexNormals();
+  const torso = new THREE.Mesh(torsoGeom, clothMat);
+  torso.position.y = -0.35;
+
+  const sleeveL = new THREE.Mesh(track(new THREE.CylinderGeometry(0.048, 0.04, 0.46, 8)), clothMat);
+  sleeveL.position.set(-0.21, -0.25, 0);
+  sleeveL.rotation.z = 0.14;
+  const sleeveR = sleeveL.clone();
+  sleeveR.position.x = 0.21;
+  sleeveR.rotation.z = -0.14;
+  g.add(hook, barL, barR, torso, sleeveL, sleeveR);
+  return g;
+}
