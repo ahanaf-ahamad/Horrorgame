@@ -77,15 +77,45 @@ def build_anny_bare_mesh_and_rig(spec: dict[str, Any], stage: str):
 
     if stage == "bare":
         phenotype_kwargs = {k: 0.5 for k in model.phenotype_labels}
+        local_changes_kwargs: dict[str, float] = {}
     else:
         props = spec.get("proportions", {})
         phenotype_kwargs = {
             k: float(props.get(k, 0.5)) for k in model.phenotype_labels
         }
+        valid_lc = set(model.local_change_labels)
+        raw_lc = spec.get("local_changes", {})
+        local_changes_kwargs = {}
+        for k, v in raw_lc.items():
+            if k in valid_lc:
+                local_changes_kwargs[k] = float(v)
+            else:
+                print(f"[warn] Unknown local_change ignored: {k}")
+
+        # Fit Anny's 'height' phenotype parameter via binary search so actual mesh stature matches height_cm
+        target_height_m = float(spec.get("height_cm", 170)) / 100.0
+        if "height" in phenotype_kwargs:
+            lo, hi = 0.0, 1.0
+            with torch.no_grad():
+                for _ in range(7):
+                    mid = 0.5 * (lo + hi)
+                    phenotype_kwargs["height"] = mid
+                    probe = model(
+                        phenotype_kwargs=phenotype_kwargs,
+                        local_changes_kwargs=local_changes_kwargs,
+                    )
+                    vz = probe["vertices"].squeeze(0)[:, 2]
+                    h_m = float(vz.max() - vz.min())
+                    if h_m < target_height_m:
+                        lo = mid
+                    else:
+                        hi = mid
+                phenotype_kwargs["height"] = 0.5 * (lo + hi)
 
     with torch.no_grad():
         output = model(
             phenotype_kwargs=phenotype_kwargs,
+            local_changes_kwargs=local_changes_kwargs,
             return_bone_ends=True,
         )
 
@@ -208,15 +238,15 @@ def create_blender_character(name: str, data: dict[str, Any]):
     arm_mod = mesh_obj.modifiers.new(name="Armature", type="ARMATURE")
     arm_mod.object = arm_obj
 
-    # 5. Neutral matte clay PBR material for inspecting silhouette & topology
+    # 5. Matte sculptor's clay PBR material for clear silhouette & facial plane inspection
     mat = bpy.data.materials.new(name=f"{name}_ClayMat")
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
     if bsdf is not None:
-        bsdf.inputs["Base Color"].default_value = (0.58, 0.50, 0.44, 1.0)
-        bsdf.inputs["Roughness"].default_value = 0.62
+        bsdf.inputs["Base Color"].default_value = (0.45, 0.36, 0.31, 1.0)
+        bsdf.inputs["Roughness"].default_value = 0.68
         if "Specular IOR Level" in bsdf.inputs:
-            bsdf.inputs["Specular IOR Level"].default_value = 0.35
+            bsdf.inputs["Specular IOR Level"].default_value = 0.30
     mesh.materials.append(mat)
 
     return arm_obj, mesh_obj
@@ -232,7 +262,7 @@ def setup_studio_lighting_and_ground(height: float) -> None:
     bg = world.node_tree.nodes.get("Background")
     if bg is not None:
         bg.inputs["Color"].default_value = (0.14, 0.16, 0.19, 1.0)
-        bg.inputs["Strength"].default_value = 0.85
+        bg.inputs["Strength"].default_value = 0.65
 
     # Ground disc for contact shadow
     bpy.ops.mesh.primitive_circle_add(vertices=48, radius=1.25, fill_type="NGON", location=(0, 0, 0))
@@ -242,7 +272,7 @@ def setup_studio_lighting_and_ground(height: float) -> None:
     gmat.use_nodes = True
     gbsdf = gmat.node_tree.nodes.get("Principled BSDF")
     if gbsdf is not None:
-        gbsdf.inputs["Base Color"].default_value = (0.18, 0.20, 0.23, 1.0)
+        gbsdf.inputs["Base Color"].default_value = (0.16, 0.18, 0.21, 1.0)
         gbsdf.inputs["Roughness"].default_value = 0.88
     ground.data.materials.append(gmat)
 
@@ -258,9 +288,9 @@ def setup_studio_lighting_and_ground(height: float) -> None:
         lobj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
 
     mid_z = height * 0.54
-    add_area_light("KeyLight", (2.1, -2.6, height * 1.45), (0.0, 0.0, mid_z), 280.0, (1.0, 0.95, 0.89), 1.6)
-    add_area_light("FillLight", (-2.2, -2.0, height * 0.95), (0.0, 0.0, mid_z), 125.0, (0.82, 0.90, 1.0), 2.2)
-    add_area_light("RimLight", (-0.8, 2.5, height * 1.35), (0.0, 0.0, mid_z), 220.0, (0.86, 0.93, 1.0), 1.4)
+    add_area_light("KeyLight", (2.1, -2.5, height * 1.42), (0.0, 0.0, mid_z), 210.0, (1.0, 0.94, 0.88), 1.4)
+    add_area_light("FillLight", (-2.2, -2.0, height * 0.92), (0.0, 0.0, mid_z), 90.0, (0.82, 0.90, 1.0), 2.1)
+    add_area_light("RimLight", (-0.8, 2.5, height * 1.35), (0.0, 0.0, mid_z), 195.0, (0.86, 0.93, 1.0), 1.3)
 
 
 def configure_cycles_cpu(res_x: int = 768, res_y: int = 1024) -> None:
@@ -295,12 +325,12 @@ def render_preview_views(
     center_x = float((verts[:, 0].min() + verts[:, 0].max()) * 0.5)
     center_y = float((verts[:, 1].min() + verts[:, 1].max()) * 0.5)
 
-    # Head center from head bone (fallback to top 10% of mesh height)
+    # Head center from head bone (centers cleanly between chin and crown)
     head_idx = next((i for i, n in enumerate(bone_labels) if n == "head"), None)
     if head_idx is not None:
-        head_z = float(bone_heads[head_idx, 2]) + height * 0.045
+        head_z = float(bone_heads[head_idx, 2]) + height * 0.012
     else:
-        head_z = min_z + height * 0.90
+        head_z = min_z + height * 0.89
 
     cam_data = bpy.data.cameras.new("PreviewCamera")
     cam_data.lens = 58.0
@@ -310,7 +340,7 @@ def render_preview_views(
 
     right = Vector((0.0, 0.0, 1.0)).cross(facing).normalized()
     dist_full = height * 1.95
-    dist_face = height * 0.42
+    dist_face = height * 0.52
 
     shots = {
         "front": (
@@ -331,7 +361,7 @@ def render_preview_views(
         "face": (
             Vector((center_x, center_y, head_z)) + facing * dist_face,
             Vector((center_x, center_y, head_z)),
-            85.0,
+            68.0,
         ),
     }
 

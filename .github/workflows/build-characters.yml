@@ -13,7 +13,7 @@ on:
       stage:
         description: "Pipeline stage"
         required: true
-        default: "bare"
+        default: "body"
         type: choice
         options:
           - bare
