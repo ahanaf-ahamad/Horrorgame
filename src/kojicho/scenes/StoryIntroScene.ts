@@ -9,6 +9,11 @@ import {
   makeRoom202InteriorTexture,
   seededRandom,
 } from './pbrTextures';
+import {
+  createHarutoFirstPersonHand,
+  createLowPolyCharacter,
+} from '../characters/LowPolyCharacters';
+import { buildShinkansenInterior } from './BulletTrainBuilder';
 import { createWindowRainGlassMaterial } from './room202Details';
 import { makeFrontDoorTexture } from './room202Textures';
 
@@ -578,126 +583,17 @@ export function createStoryIntroScene(
   scene.add(new THREE.HemisphereLight('#6284a8', '#1b1d22', 0.72));
 
   // ==========================================================
-  // STAGE 1: JAPANESE COMMUTER TRAIN & REFLECTION (ORIGIN)
+  // STAGE 1: SHINKANSEN N700S INTERIOR & PASSING BULLET TRAIN (ORIGIN)
   // ==========================================================
-  const trainGroup = new THREE.Group();
-  scene.add(trainGroup);
-
-  const cabinWallMat = track(
-    new THREE.MeshStandardMaterial({ color: '#788088', roughness: 0.75 }),
-  );
-  const cabinRoofMat = track(
-    new THREE.MeshStandardMaterial({ color: '#9ba2aa', roughness: 0.65 }),
-  );
-  const trainFloor = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 0.08, 5.2)), darkWoodMat);
-  trainFloor.position.set(0, -0.04, 0);
-  const trainCeil = new THREE.Mesh(track(new THREE.BoxGeometry(3.2, 0.08, 5.2)), cabinRoofMat);
-  trainCeil.position.set(0, 2.26, 0);
-  const wBottomWall = new THREE.Mesh(track(new THREE.BoxGeometry(5.2, 0.84, 0.1)), cabinWallMat);
-  wBottomWall.position.set(0, 0.42, -1.32);
-  const wTopWall = new THREE.Mesh(track(new THREE.BoxGeometry(5.2, 0.46, 0.1)), cabinWallMat);
-  wTopWall.position.set(0, 2.03, -1.32);
-  const wLeftPillar = new THREE.Mesh(track(new THREE.BoxGeometry(1.4, 0.98, 0.12)), cabinWallMat);
-  wLeftPillar.position.set(-1.75, 1.32, -1.32);
-  const wRightPillar = wLeftPillar.clone();
-  wRightPillar.position.x = 1.75;
-  trainGroup.add(trainFloor, trainCeil, wBottomWall, wTopWall, wLeftPillar, wRightPillar);
-
-  const benchBase = new THREE.Mesh(track(new THREE.BoxGeometry(3.6, 0.34, 0.56)), cabinWallMat);
-  benchBase.position.set(0, 0.17, -0.96);
-  const benchSeat = new THREE.Mesh(track(new THREE.BoxGeometry(3.6, 0.11, 0.58)), trainBenchMat);
-  benchSeat.position.set(0, 0.4, -0.95);
-  const benchBack = new THREE.Mesh(track(new THREE.BoxGeometry(3.6, 0.48, 0.1)), trainBenchMat);
-  benchBack.position.set(0, 0.65, -1.22);
-  const seatDivider = new THREE.Mesh(track(new THREE.BoxGeometry(0.03, 0.34, 0.5)), brushedSteelMat);
-  seatDivider.position.set(-0.68, 0.55, -0.98);
-  trainGroup.add(benchBase, benchSeat, benchBack, seatDivider);
-
-  const sashT = new THREE.Mesh(track(new THREE.BoxGeometry(2.14, 0.05, 0.07)), brushedSteelMat);
-  sashT.position.set(0, 1.78, -1.28);
-  const sashB = sashT.clone();
-  sashB.position.y = 0.86;
-  const sashMid = new THREE.Mesh(track(new THREE.BoxGeometry(2.1, 0.035, 0.05)), brushedSteelMat);
-  sashMid.position.set(0, 1.5, -1.27);
-  const sashV = new THREE.Mesh(track(new THREE.BoxGeometry(0.04, 0.94, 0.06)), brushedSteelMat);
-  sashV.position.set(-0.98, 1.32, -1.27);
-  const sashVR = sashV.clone();
-  sashVR.position.x = 0.98;
-  trainGroup.add(sashT, sashB, sashMid, sashV, sashVR);
-
-  const trainRainGlass = new THREE.Mesh(track(new THREE.PlaneGeometry(2.04, 0.9)), rainGlass.material);
-  trainRainGlass.position.set(0, 1.32, -1.28);
   const trainReflTex = track(makeTrainReflectionTexture());
-  const trainReflPane = new THREE.Mesh(
-    track(new THREE.PlaneGeometry(1.96, 0.88)),
-    track(
-      new THREE.MeshBasicMaterial({
-        map: trainReflTex,
-        transparent: true,
-        opacity: 0.84,
-        depthWrite: false,
-      }),
-    ),
-  );
-  trainReflPane.position.set(0, 1.32, -1.265);
-  trainGroup.add(trainRainGlass, trainReflPane);
-
-  const tubeMat = track(new THREE.MeshBasicMaterial({ color: '#ebf5fc' }));
-  const ceilTube = new THREE.Mesh(track(new THREE.BoxGeometry(3.4, 0.04, 0.16)), tubeMat);
-  ceilTube.position.set(0, 2.2, -0.35);
-  const grabRail = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.016, 0.016, 3.6, 8)),
-    brushedSteelMat,
-  );
-  grabRail.rotation.z = Math.PI / 2;
-  grabRail.position.set(0, 1.94, -0.68);
-  const poleVert = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.02, 0.02, 2.2, 8)),
-    brushedSteelMat,
-  );
-  poleVert.position.set(-1.12, 1.12, -0.68);
-  trainGroup.add(ceilTube, grabRail, poleVert);
-
-  const straps: THREE.Group[] = [];
-  for (const sx of [-0.62, -0.18, 0.26, 0.7]) {
-    const strap = new THREE.Group();
-    strap.position.set(sx, 1.94, -0.68);
-    const cord = new THREE.Mesh(track(new THREE.BoxGeometry(0.02, 0.2, 0.008)), cabinRoofMat);
-    cord.position.y = -0.1;
-    const handle = new THREE.Mesh(track(new THREE.TorusGeometry(0.052, 0.011, 6, 14)), shirtMat);
-    handle.position.y = -0.24;
-    strap.add(cord, handle);
-    trainGroup.add(strap);
-    straps.push(strap);
-  }
-
-  const winGlowMatA = track(new THREE.MeshBasicMaterial({ color: '#f5be72' }));
-  const winGlowMatB = track(new THREE.MeshBasicMaterial({ color: '#8ec0e0' }));
-  const passBlocks: THREE.Group[] = [];
-  for (let i = 0; i < 8; i++) {
-    const g = new THREE.Group();
-    const bh = 2.8 + (i % 3) * 1.1;
-    const blk = new THREE.Mesh(track(new THREE.BoxGeometry(2.4, bh, 1.4)), concreteMat);
-    blk.position.y = bh * 0.5 - 0.5;
-    g.add(blk);
-    for (let w = 0; w < 3; w++) {
-      const lit = new THREE.Mesh(
-        track(new THREE.PlaneGeometry(0.32, 0.22)),
-        (i + w) % 2 === 0 ? winGlowMatA : winGlowMatB,
-      );
-      lit.position.set(-0.6 + w * 0.6, 1.05 + (w % 2) * 0.45, 0.72);
-      g.add(lit);
-    }
-    g.position.set(-10 + i * 3.1, 0, -4.4 - (i % 2) * 1.6);
-    trainGroup.add(g);
-    passBlocks.push(g);
-  }
-
-  const trainLightMain = new THREE.PointLight('#dce9f5', 7.2, 8.0, 1.3);
-  trainLightMain.position.set(0, 2.02, -0.32);
-  const trainLightFill = new THREE.PointLight('#9ab8d4', 3.8, 6.5, 1.4);
-  trainLightFill.position.set(0.3, 1.25, 0.35);
-  trainGroup.add(trainLightMain, trainLightFill);
+  const shinkansenCabin = buildShinkansenInterior({
+    maxAniso,
+    track,
+    rainGlassMat: rainGlass.material,
+    reflectionTex: trainReflTex,
+  });
+  const trainGroup = shinkansenCabin.group;
+  scene.add(trainGroup);
 
   // ==========================================================
   // STAGE 2: SMARTPHONE MESSAGE IN HAND (ORIGIN)
@@ -721,35 +617,8 @@ export function createStoryIntroScene(
   phoneDisplay.position.z = 0.0062;
   phoneRig.add(phoneChassis, phoneBack, phoneDisplay);
 
-  const handGrip = new THREE.Group();
-  phoneRig.add(handGrip);
-  const palmBase = new THREE.Mesh(track(new THREE.BoxGeometry(0.068, 0.082, 0.024)), skinMat);
-  palmBase.position.set(0.042, -0.046, -0.016);
-  const thumbProx = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.011, 0.028, 4, 8)), skinMat);
-  thumbProx.position.set(0.042, -0.036, 0.008);
-  thumbProx.rotation.z = 0.42;
-  const thumbTip = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.0095, 0.02, 4, 8)), skinMat);
-  thumbTip.position.set(0.028, -0.014, 0.012);
-  thumbTip.rotation.z = 0.62;
-  for (let f = 0; f < 3; f++) {
-    const tip = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.0085, 0.018, 4, 8)), skinMat);
-    tip.rotation.z = Math.PI / 2;
-    tip.position.set(-0.042, -0.01 - f * 0.024, 0.002);
-    handGrip.add(tip);
-  }
-  const cuffWhite = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.044, 0.048, 0.045, 12)),
-    shirtMat,
-  );
-  cuffWhite.position.set(0.06, -0.105, -0.025);
-  cuffWhite.rotation.z = 0.28;
-  const cuffCoat = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.056, 0.066, 0.22, 12)),
-    coatMat,
-  );
-  cuffCoat.position.set(0.095, -0.21, -0.042);
-  cuffCoat.rotation.z = 0.28;
-  handGrip.add(palmBase, thumbProx, thumbTip, cuffWhite, cuffCoat);
+  const harutoHand = track(createHarutoFirstPersonHand(maxAniso));
+  phoneRig.add(harutoHand.group);
 
   const lapCoat = new THREE.Mesh(track(new THREE.BoxGeometry(0.7, 0.14, 0.5)), coatMat);
   lapCoat.position.set(0, -0.24, -0.12);
@@ -1042,90 +911,32 @@ export function createStoryIntroScene(
   intercom.position.set(0.08, 1.38, -1.13);
   satoGroup.add(corBackWall, corFloor, doorFrame, door202, intercom);
 
-  const satoCoatTorso = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.21, 0.25, 0.78, 14)),
-    coatMat,
-  );
-  satoCoatTorso.scale.set(1.18, 1, 0.74);
-  satoCoatTorso.position.set(0.08, 1.24, -0.34);
+  // Real rigged Sato character model offering stamped brass Room 202 key
+  const satoRig = track(createLowPolyCharacter('sato', maxAniso));
+  satoRig.root.position.set(0.06, 0, -0.34);
+  satoRig.root.rotation.y = -0.12;
+  satoGroup.add(satoRig.root);
 
-  const satoCardigan = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.16, 0.19, 0.62, 12)),
-    cardiganMat,
-  );
-  satoCardigan.scale.set(1.02, 1, 0.68);
-  satoCardigan.position.set(0.08, 1.27, -0.28);
-
-  const satoCollar = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.085, 0.1, 0.14, 12)),
-    shirtMat,
-  );
-  satoCollar.position.set(0.08, 1.63, -0.32);
-
-  for (const side of [-1, 1]) {
-    const lapel = new THREE.Mesh(track(new THREE.BoxGeometry(0.06, 0.34, 0.03)), coatMat);
-    lapel.position.set(0.08 + side * 0.095, 1.44, -0.17);
-    lapel.rotation.z = side * -0.24;
-    satoGroup.add(lapel);
-  }
-
-  const satoArm = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.056, 0.048, 0.44, 12)),
-    coatMat,
-  );
-  satoArm.rotation.x = Math.PI * 0.45;
-  satoArm.rotation.z = 0.14;
-  satoArm.position.set(-0.07, 1.23, -0.04);
-
-  const satoCuff = new THREE.Mesh(
-    track(new THREE.CylinderGeometry(0.044, 0.044, 0.045, 12)),
-    shirtMat,
-  );
-  satoCuff.rotation.x = Math.PI * 0.45;
-  satoCuff.position.set(-0.045, 1.2, 0.16);
-
-  const satoHand = new THREE.Group();
-  satoHand.position.set(-0.025, 1.19, 0.24);
-  const wrist = new THREE.Mesh(track(new THREE.CylinderGeometry(0.032, 0.036, 0.05, 10)), skinMat);
-  wrist.rotation.x = Math.PI * 0.46;
-  wrist.position.set(0, -0.002, -0.045);
-  const palm = new THREE.Mesh(track(new THREE.BoxGeometry(0.066, 0.022, 0.076)), skinMat);
-  satoHand.add(wrist, palm);
-
-  for (let f = 0; f < 4; f++) {
-    const prox = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.0082, 0.024, 4, 8)), skinMat);
-    prox.rotation.x = Math.PI * 0.47;
-    prox.position.set(-0.024 + f * 0.016, 0.002, 0.046);
-    const dist = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.0074, 0.02, 4, 8)), skinMat);
-    dist.rotation.x = Math.PI * 0.38;
-    dist.position.set(-0.024 + f * 0.016, 0.008, 0.074);
-    satoHand.add(prox, dist);
-  }
-  const satoThumb = new THREE.Mesh(track(new THREE.CapsuleGeometry(0.0095, 0.032, 4, 8)), skinMat);
-  satoThumb.rotation.x = Math.PI * 0.45;
-  satoThumb.rotation.z = 0.55;
-  satoThumb.position.set(-0.042, 0.008, 0.018);
-  satoHand.add(satoThumb);
-
+  const keyPropGroup = new THREE.Group();
   const keyBlade = new THREE.Mesh(track(new THREE.BoxGeometry(0.048, 0.004, 0.008)), brassMat);
   keyBlade.rotation.y = 0.32;
-  keyBlade.position.set(0.016, 0.018, 0.016);
+  keyBlade.position.set(0.024, 0, 0.006);
   const keyBow = new THREE.Mesh(track(new THREE.TorusGeometry(0.013, 0.0032, 8, 14)), brassMat);
   keyBow.rotation.x = Math.PI / 2;
-  keyBow.position.set(-0.014, 0.018, 0.025);
+  keyBow.position.set(-0.004, 0, 0.012);
   const keyRing = new THREE.Mesh(track(new THREE.TorusGeometry(0.011, 0.0022, 6, 12)), brushedSteelMat);
   keyRing.rotation.x = Math.PI / 2;
-  keyRing.position.set(-0.022, 0.019, 0.008);
+  keyRing.position.set(-0.016, 0, 0.004);
   const keyTagTex = track(makeKeyTagTexture());
   const keyTag = new THREE.Mesh(
     track(new THREE.BoxGeometry(0.058, 0.004, 0.028)),
     track(new THREE.MeshStandardMaterial({ map: keyTagTex, metalness: 0.72, roughness: 0.28 })),
   );
   keyTag.rotation.y = -0.35;
-  keyTag.position.set(-0.006, 0.017, -0.018);
-  satoHand.add(keyBlade, keyBow, keyRing, keyTag);
-
-  satoGroup.add(satoCoatTorso, satoCardigan, satoCollar, satoArm, satoCuff, satoHand);
+  keyTag.position.set(-0.042, -0.002, -0.012);
+  keyPropGroup.add(keyBlade, keyBow, keyRing, keyTag);
+  keyPropGroup.rotation.set(0.15, 0.9, -0.4);
+  satoRig.rightHandSocket.add(keyPropGroup);
 
   const porchDome = new THREE.Mesh(
     track(new THREE.CylinderGeometry(0.09, 0.11, 0.05, 12)),
@@ -1276,30 +1087,25 @@ export function createStoryIntroScene(
     shotTime += dt;
     totalTime += dt;
 
+    const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
     if (activeShot === 'train') {
-      const p = Math.min(1, shotTime / 4.2);
-      camera.position.set(0.14 - p * 0.06, 1.32 + Math.sin(shotTime * 8.5) * 0.003, 0.25 - p * 0.18);
-      camera.lookAt(0.08, 1.32, -1.26);
-      const sway = Math.sin(shotTime * 2.2) * 0.04;
-      for (let i = 0; i < straps.length; i++) {
-        straps[i].rotation.z = sway * (i % 2 === 0 ? 1 : 0.85);
-      }
-      for (let i = 0; i < passBlocks.length; i++) {
-        passBlocks[i].position.x -= dt * 9.5;
-        if (passBlocks[i].position.x < -12) passBlocks[i].position.x += 24.8;
-      }
+      const p = ease(Math.min(1, shotTime / 4.2));
+      camera.position.set(0.12 - p * 0.14, 1.24 + Math.sin(shotTime * 11) * 0.0018, 0.34 - p * 0.22);
+      camera.lookAt(0.08, 1.18, -1.36);
+      shinkansenCabin.update(totalTime, dt);
       rainGlass.update(totalTime);
     } else if (activeShot === 'phone') {
-      camera.position.set(-0.015, 0.018 + Math.sin(shotTime * 1.5) * 0.0025, 0.235);
+      camera.position.set(-0.015, 0.018 + Math.sin(shotTime * 1.5) * 0.0022, 0.235);
       camera.lookAt(0.006, 0.006, 0);
       phoneRig.rotation.x = -0.16 + Math.sin(shotTime * 1.2) * 0.015;
     } else if (activeShot === 'street') {
-      const p = Math.min(1, shotTime / 4.2);
+      const p = ease(Math.min(1, shotTime / 4.2));
       camera.position.set(-0.2 + Math.sin(shotTime * 2.1) * 0.02, 1.48, 3.6 - p * 5.2);
       camera.lookAt(0.05, 1.25, -9.5);
       rainUniforms.uTime.value = totalTime;
     } else if (activeShot === 'building') {
-      const p = Math.min(1, shotTime / 4.2);
+      const p = ease(Math.min(1, shotTime / 4.2));
       camera.position.set(-0.3, 1.42 + p * 0.4, -3.8 - p * 1.5);
       camera.lookAt(0.2, 2.2 + p * 2.35, -13.2);
       const flick = Math.sin(shotTime * 21) * Math.sin(shotTime * 7.8) > 0.86 ? 0.35 : 1;
@@ -1307,10 +1113,10 @@ export function createStoryIntroScene(
       tube2FMat.color.set(flick < 1 ? '#5f6f68' : '#e2f4ec');
       rainUniforms.uTime.value = totalTime;
     } else if (activeShot === 'sato_hands') {
-      const p = Math.min(1, shotTime / 4.8);
-      camera.position.set(-0.04, 1.32 - p * 0.04, 0.68 - p * 0.1);
-      camera.lookAt(-0.02, 1.2, 0.14);
-      satoHand.position.y = 1.19 + Math.sin(shotTime * 1.7) * 0.0028;
+      const p = ease(Math.min(1, shotTime / 4.8));
+      camera.position.set(-0.04, 1.38 - p * 0.08, 0.92 - p * 0.26);
+      camera.lookAt(-0.02, 1.24, 0.02);
+      satoRig.update(totalTime, dt, { pose: 'offer_key', lookYaw: -0.06, lookPitch: -0.04 });
     }
 
     if (activeShot !== 'typewriter') {

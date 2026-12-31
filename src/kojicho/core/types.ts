@@ -1,4 +1,4 @@
-export type AppScreen = 'boot' | 'menu' | 'loading' | 'intro' | 'game';
+export type AppScreen = 'boot' | 'menu' | 'loading' | 'intro' | 'game' | 'viewer';
 
 export type BootStage = 'video' | 'hold_logo' | 'credit' | 'fade_out' | 'done';
 

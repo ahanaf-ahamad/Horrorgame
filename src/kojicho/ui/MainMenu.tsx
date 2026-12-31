@@ -17,9 +17,10 @@ interface MainMenuProps {
   onUpdateSettings: (next: GameSettings) => void;
   onStartGame: (save: SaveData) => void;
   onReplayIntro: () => void;
+  onOpenViewer: () => void;
 }
 
-type MenuItemId = 'continue' | 'new_game' | 'settings' | 'credits' | 'quit';
+type MenuItemId = 'continue' | 'new_game' | 'settings' | 'credits' | 'viewer' | 'quit';
 type ActiveModal = null | 'settings' | 'credits' | 'confirm_new';
 
 export function MainMenu({
@@ -27,6 +28,7 @@ export function MainMenu({
   onUpdateSettings,
   onStartGame,
   onReplayIntro,
+  onOpenViewer,
 }: MainMenuProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const dioramaRef = useRef<MenuDioramaHandle | null>(null);
@@ -59,6 +61,7 @@ export function MainMenu({
     list.push({ id: 'new_game', label: ja ? 'はじめから' : 'New Game' });
     list.push({ id: 'settings', label: ja ? '設定' : 'Settings' });
     list.push({ id: 'credits', label: ja ? 'クレジット' : 'Credits' });
+    list.push({ id: 'viewer', label: ja ? 'モデル確認' : 'Model Viewer' });
     if (quitSupported) {
       list.push({ id: 'quit', label: ja ? '終了' : 'Quit' });
     }
@@ -138,11 +141,13 @@ export function MainMenu({
         setModal('settings');
       } else if (id === 'credits') {
         setModal('credits');
+      } else if (id === 'viewer') {
+        onOpenViewer();
       } else if (id === 'quit') {
         quitApp();
       }
     },
-    [onStartGame, saveExists],
+    [onOpenViewer, onStartGame, saveExists],
   );
 
   // Clamp selection safely if dynamic menu items (Continue / Quit) change

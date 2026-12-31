@@ -13,6 +13,7 @@ import { GameScreen } from './kojicho/ui/GameScreen';
 import { LoadingScreen } from './kojicho/ui/LoadingScreen';
 import { MainMenu } from './kojicho/ui/MainMenu';
 import { StoryIntro } from './kojicho/ui/StoryIntro';
+import { CharacterViewer } from './kojicho/ui/CharacterViewer';
 
 export function App() {
   const [screen, setScreen] = useState<AppScreen>('boot');
@@ -99,6 +100,7 @@ export function App() {
           onUpdateSettings={handleUpdateSettings}
           onStartGame={handleStartGame}
           onReplayIntro={handleReplayIntro}
+          onOpenViewer={() => setScreen('viewer')}
         />
       )}
 
@@ -126,6 +128,10 @@ export function App() {
           onUpdateSettings={handleUpdateSettings}
           onBackToMenu={() => setScreen('menu')}
         />
+      )}
+
+      {screen === 'viewer' && (
+        <CharacterViewer settings={settings} onClose={() => setScreen('menu')} />
       )}
     </main>
   );
