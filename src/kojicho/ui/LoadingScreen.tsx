@@ -3,6 +3,7 @@ import { menuAudio } from '../audio/MenuAudio';
 import { KOJICHO_ASSETS, STUDIO_INFO } from '../core/assets';
 import { CHAPTER_LIST } from '../core/saveSystem';
 import type { LanguageCode } from '../core/types';
+import { ensureRapier } from '../physics/PhysicsWorld';
 
 interface LoadingScreenProps {
   chapterId: number;
@@ -34,6 +35,7 @@ export function LoadingScreen({ chapterId, language, onLoaded, onCancel }: Loadi
   const [attempt, setAttempt] = useState(0);
 
   const cancelledRef = useRef(false);
+  const doneTimerRef = useRef<number | null>(null);
 
   const runRealPreload = useCallback(async () => {
     setErrorText(null);
@@ -72,9 +74,11 @@ export function LoadingScreen({ chapterId, language, onLoaded, onCancel }: Loadi
         },
       },
       {
-        labelEn: 'Initializing chapter state',
-        labelJa: 'チャプター状態を準備中',
-        run: () => new Promise((resolve) => window.requestAnimationFrame(() => resolve())),
+        labelEn: 'Initializing physics engine',
+        labelJa: '物理エンジンを初期化中',
+        run: async () => {
+          await ensureRapier();
+        },
       },
     ];
 
@@ -97,7 +101,11 @@ export function LoadingScreen({ chapterId, language, onLoaded, onCancel }: Loadi
     }
 
     // Brief beat so 100% is visibly registered before transitioning
-    window.setTimeout(() => {
+    if (doneTimerRef.current !== null) {
+      window.clearTimeout(doneTimerRef.current);
+    }
+    doneTimerRef.current = window.setTimeout(() => {
+      doneTimerRef.current = null;
       if (!cancelledRef.current) onLoaded();
     }, 280);
   }, [onLoaded]);
@@ -107,6 +115,10 @@ export function LoadingScreen({ chapterId, language, onLoaded, onCancel }: Loadi
     void runRealPreload();
     return () => {
       cancelledRef.current = true;
+      if (doneTimerRef.current !== null) {
+        window.clearTimeout(doneTimerRef.current);
+        doneTimerRef.current = null;
+      }
     };
   }, [attempt, runRealPreload]);
 

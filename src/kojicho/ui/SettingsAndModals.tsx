@@ -41,7 +41,7 @@ function ModalShell({ title, onClose, children }: ModalShellProps) {
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="tsuki-scroll-panel flex-1 px-5 py-4 sm:px-6 sm:py-5">{children}</div>
+        <div className="koji-scroll-panel flex-1 px-5 py-4 sm:px-6 sm:py-5">{children}</div>
       </div>
     </div>
   );
@@ -60,11 +60,13 @@ function SegmentedRow<T extends string>({
   value,
   options,
   onSelect,
+  onHover,
 }: {
   label: string;
   value: T;
   options: { id: T; label: string }[];
   onSelect: (id: T) => void;
+  onHover?: () => void;
 }) {
   return (
     <div className="flex flex-col gap-2 py-2.5 sm:flex-row sm:items-center sm:justify-between">
@@ -76,6 +78,7 @@ function SegmentedRow<T extends string>({
             <button
               key={opt.id}
               type="button"
+              onPointerEnter={onHover}
               onClick={() => onSelect(opt.id)}
               className={`min-h-[44px] min-w-[68px] border px-3 text-xs tracking-[0.08em] whitespace-nowrap transition-colors ${
                 active
@@ -157,6 +160,7 @@ export function SettingsModal({
               { id: 'medium', label: ja ? '中' : 'Medium' },
               { id: 'high', label: ja ? '高' : 'High' },
             ]}
+            onHover={onHover}
             onSelect={(v) => {
               onConfirm();
               update('graphics', v);
@@ -184,6 +188,7 @@ export function SettingsModal({
             </span>
             <button
               type="button"
+              onPointerEnter={onHover}
               onClick={() => {
                 onConfirm();
                 update('muted', !settings.muted);
@@ -246,6 +251,7 @@ export function SettingsModal({
             </span>
             <button
               type="button"
+              onPointerEnter={onHover}
               onClick={() => {
                 onConfirm();
                 update('invertY', !settings.invertY);
@@ -267,6 +273,7 @@ export function SettingsModal({
               { id: 'always', label: ja ? '常時' : 'Always' },
               { id: 'off', label: ja ? 'オフ' : 'Off' },
             ]}
+            onHover={onHover}
             onSelect={(v) => {
               onConfirm();
               update('touchMode', v);
@@ -286,6 +293,7 @@ export function SettingsModal({
               { id: 'en', label: 'English' },
               { id: 'ja', label: '日本語' },
             ]}
+            onHover={onHover}
             onSelect={(v) => {
               onConfirm();
               update('language', v);
@@ -428,7 +436,7 @@ export function CreditsModal({ language, onReplayIntro, onHover, onClose }: Cred
               {ja ? 'サウンド' : 'Menu Audio (Local Files)'}
             </p>
             <p className="mt-1">
-              Ambient horror theme — Alex Morgan (supplied local file).
+              Ambient horror background music — apalonbeats (supplied local file).
               <br />
               Menu selection &amp; click SFX — freesound_community (supplied local files).
               <br />
@@ -440,7 +448,7 @@ export function CreditsModal({ language, onReplayIntro, onHover, onClose }: Cred
             <p className="font-mono text-[10px] tracking-[0.18em] text-[#d93a3a]/90 uppercase">
               {ja ? 'テクノロジー' : 'Runtime'}
             </p>
-            <p className="mt-1">TypeScript, React, Vite, Three.js, Web Audio API.</p>
+            <p className="mt-1">TypeScript, React, Vite, Three.js, Rapier3D, Web Audio API.</p>
           </div>
         </div>
 

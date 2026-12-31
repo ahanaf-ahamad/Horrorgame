@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { STUDIO_INFO } from './kojicho/core/assets';
-import {
-  CHAPTER_LIST,
-  loadSettings,
-  saveSettings,
-  writeSave,
-} from './kojicho/core/saveSystem';
+import { menuAudio } from './kojicho/audio/MenuAudio';
+import { loadSettings, saveSettings, writeSave } from './kojicho/core/saveSystem';
 import type { AppScreen, GameSettings } from './kojicho/core/types';
 import { BootScreen } from './kojicho/ui/BootScreen';
+import { GameScreen } from './kojicho/ui/GameScreen';
 import { LoadingScreen } from './kojicho/ui/LoadingScreen';
 import { MainMenu } from './kojicho/ui/MainMenu';
 
@@ -20,6 +16,7 @@ export function App() {
   const handleUpdateSettings = useCallback((next: GameSettings) => {
     setSettings(next);
     saveSettings(next);
+    menuAudio.applySettings(next);
   }, []);
 
   const handleBootComplete = useCallback(() => {
@@ -27,6 +24,7 @@ export function App() {
   }, []);
 
   const handleReplayIntro = useCallback(() => {
+    menuAudio.stopMenuAmbience();
     setBootKey((k) => k + 1);
     setScreen('boot');
   }, []);
@@ -38,8 +36,24 @@ export function App() {
   }, []);
 
   const handleLoaded = useCallback(() => {
-    setScreen('game_placeholder');
+    setScreen('game');
   }, []);
+
+  // Main menu music plays ONLY on the menu screen; stops cleanly on loading/gameplay
+  // so separate per-screen gameplay music can be added later without overlap.
+  useEffect(() => {
+    if (screen === 'boot') {
+      menuAudio.stopMenuAmbience();
+    } else if (screen === 'menu') {
+      menuAudio.setDucked(false);
+      menuAudio.ensureBackgroundMusic(settings);
+    } else if (screen === 'loading') {
+      menuAudio.fadeOutAndStop(0.6);
+    } else if (screen === 'game') {
+      menuAudio.stopMenuAmbience();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screen]);
 
   useEffect(() => {
     const prevent = (e: Event) => e.preventDefault();
@@ -50,9 +64,6 @@ export function App() {
       document.removeEventListener('selectstart', prevent);
     };
   }, []);
-
-  const ja = settings.language === 'ja';
-  const chapter = CHAPTER_LIST.find((c) => c.id === activeChapter) ?? CHAPTER_LIST[0];
 
   return (
     <main
@@ -79,30 +90,12 @@ export function App() {
         />
       )}
 
-      {screen === 'game_placeholder' && (
-        <section className="fixed inset-0 flex flex-col items-center justify-center bg-[#04070a] px-6 text-center text-[#ece8df]">
-          <p className="font-mono text-[11px] tracking-[0.2em] text-[#d93a3a]/90 uppercase">
-            {ja ? `第${chapter.id}章` : `Chapter ${chapter.id}`}
-          </p>
-          <h1 className="mt-2 font-serif text-3xl tracking-[0.08em] text-[#f4f1ea] sm:text-4xl">
-            {ja ? chapter.titleJa : chapter.titleEn}
-          </h1>
-          <p className="mt-4 max-w-md text-xs leading-relaxed text-[#ece8df]/55 sm:text-sm">
-            {ja
-              ? '次のステップで一人称コントローラーと物理演算を実装します。'
-              : 'Step 4 will build the first-person Rapier controller and grey test room here.'}
-          </p>
-          <button
-            type="button"
-            onClick={() => setScreen('menu')}
-            className="mt-8 min-h-[48px] border border-[#ece8df]/28 px-6 font-serif text-sm tracking-[0.14em] text-[#f4f1ea] transition-colors hover:border-[#d93a3a] hover:bg-[#d93a3a]/15"
-          >
-            {ja ? 'メニューに戻る' : 'Back to Menu'}
-          </button>
-          <span className="absolute bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-[max(2rem,env(safe-area-inset-left))] font-mono text-[11px] tracking-[0.14em] text-[#ece8df]/35">
-            v{STUDIO_INFO.version}
-          </span>
-        </section>
+      {screen === 'game' && (
+        <GameScreen
+          settings={settings}
+          onUpdateSettings={handleUpdateSettings}
+          onBackToMenu={() => setScreen('menu')}
+        />
       )}
     </main>
   );

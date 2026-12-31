@@ -1,4 +1,4 @@
-export type AppScreen = 'boot' | 'menu' | 'loading' | 'game_placeholder';
+export type AppScreen = 'boot' | 'menu' | 'loading' | 'game';
 
 export type BootStage = 'video' | 'hold_logo' | 'credit' | 'fade_out' | 'done';
 
@@ -33,4 +33,17 @@ export interface ChapterInfo {
   titleJa: string;
   hintEn: string;
   hintJa: string;
+}
+
+export interface PlayerHudState {
+  prompt: string | null;
+  crouched: boolean;
+  sprinting: boolean;
+  grounded: boolean;
+  pointerLocked: boolean;
+  debugVisible: boolean;
+  fps: number;
+  pos: [number, number, number];
+  doorOpen: boolean;
+  moveState: 'idle' | 'crouch' | 'walk' | 'sprint';
 }

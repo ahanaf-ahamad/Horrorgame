@@ -4,16 +4,22 @@ import type { GameSettings } from '../core/types';
 type SoundKey = 'theme' | 'hover' | 'confirm';
 
 /**
- * Local Web Audio engine for the Kōji-chō main menu and UI feedback.
- * Applies measured trim offsets and gain leveling from ffprobe/ffmpeg analysis:
- * - menuTheme: attenuated base gain (-11.2 dB master) + smooth 3.6 s crossfade loop
- * - uiHover: skips 55 ms leading silence, boosts quiet (-46.1 dB mean) clip
- * - uiConfirm: skips 210 ms leading silence so taps sound instant, boosts quiet (-36.0 dB mean) clip
+ * Local Web Audio engine for Kōji-chō no Heya.
+ * Drives the uploaded dark ambient horror MP3 as continuous background music across
+ * Menu -> Loading -> Gameplay (smoothly ducked inside gameplay so footsteps/SFX cut through),
+ * plus zero-latency trimmed UI hover/confirm SFX and a soft procedural rain bed in the menu.
+ *
+ * Measured audio calibration (ffprobe/ffmpeg):
+ * - BG theme: 176.09 s, 44.1 kHz stereo, mean -14.2 dB, peak 0.0 dB (0 clipped samples, L/R corr 0.541)
+ *   -> gentle bus attenuation + soft compressor + 3.5 s crossfade (173.5 s -> 1.5 s drone entry)
+ * - uiHover: 0.72 s, mean -46.1 dB -> skip 55 ms leading silence, 2.8x gain boost
+ * - uiConfirm: 0.552 s, mean -36.0 dB -> skip 210 ms leading silence, 1.9x gain boost
  */
 class MenuAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private musicCompressor: DynamicsCompressorNode | null = null;
   private sfxGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
 
@@ -27,6 +33,8 @@ class MenuAudioEngine {
   private themeNextStartTime = 0;
 
   private settings: GameSettings | null = null;
+  private ducked = false;
+  private rainActive = false;
   private lastHoverAt = 0;
 
   private ensureContext(): AudioContext | null {
@@ -42,7 +50,17 @@ class MenuAudioEngine {
       this.sfxGain = this.ctx.createGain();
       this.rainGain = this.ctx.createGain();
 
-      this.musicGain.connect(this.masterGain);
+      // Soft limiter/compressor protects phone/tablet speakers during 0.0 dB bass swells
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -10;
+      comp.knee.value = 12;
+      comp.ratio.value = 4;
+      comp.attack.value = 0.01;
+      comp.release.value = 0.18;
+      this.musicCompressor = comp;
+
+      this.musicGain.connect(this.musicCompressor);
+      this.musicCompressor.connect(this.masterGain);
       this.sfxGain.connect(this.masterGain);
       this.rainGain.connect(this.masterGain);
       this.masterGain.connect(this.ctx.destination);
@@ -62,6 +80,13 @@ class MenuAudioEngine {
     }
   }
 
+  public setDucked(nextDucked: boolean): void {
+    this.ducked = nextDucked;
+    if (this.settings) {
+      this.applySettings(this.settings);
+    }
+  }
+
   public applySettings(settings: GameSettings): void {
     this.settings = settings;
     const ctx = this.ctx;
@@ -69,21 +94,22 @@ class MenuAudioEngine {
 
     const now = ctx.currentTime;
     const master = settings.muted ? 0 : settings.masterVolume;
-    const music = settings.musicVolume * MENU_AUDIO_CONFIG.theme.baseGain;
+    const duckFactor = this.ducked ? MENU_AUDIO_CONFIG.theme.gameplayDuckFactor : 1;
+    const music = settings.musicVolume * MENU_AUDIO_CONFIG.theme.baseGain * duckFactor;
     const sfx = settings.sfxVolume;
-    const rain = settings.sfxVolume * MENU_AUDIO_CONFIG.rainBed.baseGain;
+    const rain = this.rainActive ? settings.sfxVolume * MENU_AUDIO_CONFIG.rainBed.baseGain : 0;
 
     this.masterGain.gain.cancelScheduledValues(now);
-    this.masterGain.gain.setTargetAtTime(master, now, 0.04);
+    this.masterGain.gain.setTargetAtTime(master, now, 0.05);
 
     this.musicGain.gain.cancelScheduledValues(now);
-    this.musicGain.gain.setTargetAtTime(music, now, 0.05);
+    this.musicGain.gain.setTargetAtTime(music, now, 0.25);
 
     this.sfxGain.gain.cancelScheduledValues(now);
     this.sfxGain.gain.setTargetAtTime(sfx, now, 0.04);
 
     this.rainGain.gain.cancelScheduledValues(now);
-    this.rainGain.gain.setTargetAtTime(rain, now, 0.08);
+    this.rainGain.gain.setTargetAtTime(rain, now, 0.16);
   }
 
   private getAssetUrl(key: SoundKey): string {
@@ -129,15 +155,15 @@ class MenuAudioEngine {
     ]);
   }
 
-  public startMenuAmbience(settings: GameSettings): void {
-    this.applySettings(settings);
+  /** Ensures the uploaded dark ambient BG music is playing smoothly without restarting if active. */
+  public ensureBackgroundMusic(settings: GameSettings): void {
+    this.settings = settings;
     const ctx = this.ensureContext();
-    if (!ctx || !this.musicGain || !this.rainGain) return;
+    if (!ctx || !this.musicGain) return;
     if (ctx.state === 'suspended') {
       void ctx.resume().catch(() => {});
     }
-
-    this.startRainBed();
+    this.applySettings(settings);
 
     if (this.themeRunning) return;
     this.themeRunning = true;
@@ -152,6 +178,22 @@ class MenuAudioEngine {
       });
   }
 
+  public setRainBedActive(active: boolean): void {
+    this.rainActive = active;
+    if (active) {
+      this.startRainBed();
+    }
+    if (this.settings) {
+      this.applySettings(this.settings);
+    }
+  }
+
+  public startMenuAmbience(settings: GameSettings): void {
+    this.ducked = false;
+    this.ensureBackgroundMusic(settings);
+    this.setRainBedActive(true);
+  }
+
   private scheduleThemePass(buffer: AudioBuffer, isFirst: boolean): void {
     const ctx = this.ctx;
     const bus = this.musicGain;
@@ -159,21 +201,23 @@ class MenuAudioEngine {
 
     const cfg = MENU_AUDIO_CONFIG.theme;
     const startOffset = isFirst ? 0 : cfg.loopStartSec;
-    const endPoint = Math.min(cfg.loopEndSec, Math.max(startOffset + 4, buffer.duration - 0.5));
+    const endPoint = Math.min(cfg.loopEndSec, Math.max(startOffset + 4, buffer.duration - 0.3));
     const playDuration = Math.max(1, endPoint - startOffset);
     const fade = Math.min(cfg.crossfadeSec, playDuration * 0.25);
 
-    const startTime = isFirst
-      ? ctx.currentTime + 0.05
-      : Math.max(ctx.currentTime + 0.05, this.themeNextStartTime);
+    const lateReturn = !isFirst && this.themeNextStartTime < ctx.currentTime - 1.0;
+    const startTime =
+      isFirst || lateReturn
+        ? ctx.currentTime + 0.05
+        : Math.max(ctx.currentTime + 0.05, this.themeNextStartTime);
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
 
     const env = ctx.createGain();
     env.gain.setValueAtTime(0.0001, startTime);
-    if (isFirst) {
-      env.gain.linearRampToValueAtTime(1, startTime + 1.8);
+    if (isFirst || lateReturn) {
+      env.gain.linearRampToValueAtTime(1, startTime + 1.4);
     } else {
       env.gain.linearRampToValueAtTime(1, startTime + fade);
     }
@@ -248,19 +292,35 @@ class MenuAudioEngine {
     this.rainSource = src;
   }
 
-  public stopMenuAmbience(): void {
+  public fadeOutAndStop(durationSec = 0.65): void {
     this.themeRunning = false;
+    this.rainActive = false;
     if (this.themeLoopTimer !== null) {
       window.clearTimeout(this.themeLoopTimer);
       this.themeLoopTimer = null;
     }
 
     const ctx = this.ctx;
-    const now = ctx?.currentTime ?? 0;
+    if (!ctx) {
+      this.themeActiveNodes = [];
+      this.rainSource = null;
+      return;
+    }
+    const now = ctx.currentTime;
+    const stopAt = now + Math.max(0.08, durationSec);
+
+    if (this.musicGain) {
+      this.musicGain.gain.cancelScheduledValues(now);
+      this.musicGain.gain.setTargetAtTime(0.0001, now, Math.max(0.04, durationSec * 0.25));
+    }
+    if (this.rainGain) {
+      this.rainGain.gain.cancelScheduledValues(now);
+      this.rainGain.gain.setTargetAtTime(0.0001, now, Math.max(0.04, durationSec * 0.25));
+    }
 
     for (const node of this.themeActiveNodes) {
       try {
-        node.stop(now + 0.08);
+        node.stop(stopAt + 0.05);
       } catch {
         // Ignore already stopped source
       }
@@ -269,13 +329,17 @@ class MenuAudioEngine {
 
     if (this.rainSource) {
       try {
-        this.rainSource.stop(now + 0.08);
+        this.rainSource.stop(stopAt + 0.05);
         this.rainSource.disconnect();
       } catch {
         // Ignore already stopped source
       }
       this.rainSource = null;
     }
+  }
+
+  public stopMenuAmbience(): void {
+    this.fadeOutAndStop(0.08);
   }
 
   public playHover(): void {

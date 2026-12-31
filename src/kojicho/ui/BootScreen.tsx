@@ -137,10 +137,14 @@ export function BootScreen({ onComplete }: BootScreenProps) {
     };
   }, [enterCreditSequence, stage]);
 
-  // Safety cleanup on unmount
+  // Safety cleanup on unmount (prevents stray video audio bleed on rapid transitions)
   useEffect(() => {
     return () => {
       clearTimers();
+      const video = videoRef.current;
+      if (video) {
+        video.pause();
+      }
     };
   }, [clearTimers]);
 

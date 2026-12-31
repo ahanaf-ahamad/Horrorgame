@@ -9,7 +9,7 @@ All bundled assets are stored locally inside this project with no external runti
 - `public/assets/aistudio/Untitled_design_daf3626d.png` — Developer portrait avatar for Ahanaf Ahamad (848×1264). Provided by Ahanaf Ahamad.
 
 ## Audio Assets (Owner-Provided Local Files)
-- `public/assets/aistudio/alex-morgan-ambient-horror-creepy-atmosphere-dark-587402_1bdd45fb.mp3` — Main menu dark ambient horror theme (142.92 s, 48 kHz stereo MP3, 256 kbps). Attributed to Alex Morgan by filename; owner-supplied local file (verify final commercial licence record before public store release).
+- `public/assets/aistudio/apalonbeats-horror-ambience-652045_5fe4a0e2.mp3` — Main menu & ducked gameplay ambient horror background music (176.09 s, 44.1 kHz stereo MP3, 256 kbps). Attributed to apalonbeats by filename; owner-supplied local file (verify final commercial licence record before public store release).
 - `public/assets/aistudio/freesound_community-select-menu-47560_bab263fc.mp3` — Menu hover/selection sound effect (0.72 s, 24 kHz stereo MP3, active body 0.06–0.24 s). Attributed to freesound_community by filename; owner-supplied local file.
 - `public/assets/aistudio/freesound_community-ui-click-43196_fb4ab4c8.mp3` — Menu confirm/click sound effect (0.55 s, 24 kHz stereo MP3, active body 0.21–0.39 s). Attributed to freesound_community by filename; owner-supplied local file.
 

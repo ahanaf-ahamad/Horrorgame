@@ -4,7 +4,7 @@ export const KOJICHO_ASSETS = {
   studioLogoColor: '/assets/aistudio/1798620602978_1da00031.jpg',
   developerAvatar: '/assets/aistudio/Untitled_design_daf3626d.png',
   menuTheme:
-    '/assets/aistudio/alex-morgan-ambient-horror-creepy-atmosphere-dark-587402_1bdd45fb.mp3',
+    '/assets/aistudio/apalonbeats-horror-ambience-652045_5fe4a0e2.mp3',
   uiHover:
     '/assets/aistudio/freesound_community-select-menu-47560_bab263fc.mp3',
   uiConfirm:
@@ -12,16 +12,17 @@ export const KOJICHO_ASSETS = {
 } as const;
 
 /**
- * Measured trim/gain offsets from ffprobe + ffmpeg volumedetect / silencedetect analysis.
- * Keeps UI SFX zero-latency and levels quiet SFX against the -11.2 dB menu theme.
+ * Measured trim/gain offsets from ffprobe + ffmpeg volumedetect / silencedetect / PCM analysis.
+ * Keeps UI SFX zero-latency and levels quiet SFX against the -14.2 dB BG theme.
  */
 export const MENU_AUDIO_CONFIG = {
   theme: {
-    durationSec: 142.92,
-    loopStartSec: 1.4,
-    loopEndSec: 138.6,
-    crossfadeSec: 3.6,
-    baseGain: 0.34,
+    durationSec: 176.09,
+    loopStartSec: 1.5,
+    loopEndSec: 173.5,
+    crossfadeSec: 3.5,
+    baseGain: 0.4,
+    gameplayDuckFactor: 0.5,
   },
   hover: {
     offsetSec: 0.055,

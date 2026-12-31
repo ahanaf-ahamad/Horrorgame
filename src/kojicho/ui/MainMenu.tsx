@@ -5,6 +5,7 @@ import {
   canQuitApp,
   getUnlockedChapters,
   hasSave,
+  loadSave,
   quitApp,
   resetSaveForNewGame,
 } from '../core/saveSystem';
@@ -83,16 +84,20 @@ export function MainMenu({
     };
   }, []);
 
-  // Update renderer pixel ratio & rain count when quality changes
+  // Update renderer pixel ratio, rain count, and exposure when settings change
   useEffect(() => {
     dioramaRef.current?.setQuality(settings.graphics);
   }, [settings.graphics]);
 
-  // Start local horror music + rain atmosphere, and keep synced with settings
+  useEffect(() => {
+    dioramaRef.current?.setBrightness(settings.brightness);
+  }, [settings.brightness]);
+
+  // Start local BG music + rain atmosphere; keep BG music playing smoothly across screens
   useEffect(() => {
     menuAudio.startMenuAmbience(settings);
     return () => {
-      menuAudio.stopMenuAmbience();
+      menuAudio.setRainBedActive(false);
     };
     // Start once on mount; volume updates happen in the next effect
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -118,7 +123,7 @@ export function MainMenu({
     (id: MenuItemId) => {
       menuAudio.playConfirm();
       if (id === 'continue') {
-        onStartChapter(Math.max(1, unlocked[unlocked.length - 1] ?? 1));
+        onStartChapter(loadSave()?.chapterId ?? Math.max(1, unlocked[unlocked.length - 1] ?? 1));
       } else if (id === 'new_game') {
         if (saveExists) {
           setModal('confirm_new');
@@ -139,9 +144,15 @@ export function MainMenu({
     [onStartChapter, saveExists, unlocked],
   );
 
+  // Clamp selection safely if dynamic menu items (Continue / Quit) change
+  useEffect(() => {
+    setSelectedIndex((prev) => Math.min(prev, Math.max(0, items.length - 1)));
+  }, [items.length]);
+
   // Keyboard navigation when no modal is open
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      menuAudio.unlock();
       if (modal) {
         if (e.code === 'Escape') {
           e.preventDefault();
@@ -187,12 +198,11 @@ export function MainMenu({
   return (
     <section
       onPointerDown={() => menuAudio.unlock()}
-      style={{ filter: `brightness(${settings.brightness})` }}
       className={`fixed inset-0 overflow-hidden bg-[#04070a] text-[#ece8df] transition-opacity duration-[900ms] ease-out ${
         entered ? 'opacity-100' : 'opacity-0'
       }`}
     >
-      {/* Full-screen live 3D rainy apartment building */}
+      {/* Full-screen live 3D rainy apartment building (brightness handled in WebGL exposure for zero compositor lag) */}
       <div ref={mountRef} className="absolute inset-0" />
 
       {/* Atmospheric left-side darkening scrim + vignette + faint film grain */}
@@ -201,20 +211,20 @@ export function MainMenu({
       <div className="koji-film-grain pointer-events-none absolute inset-0" />
 
       {/* Top-left game logo & plain vertical text list — NO cards, boxes, or icons */}
-      <div className="relative z-10 flex h-full w-full flex-col justify-between pt-[max(2.25rem,env(safe-area-inset-top))] pr-[max(2rem,env(safe-area-inset-right))] pb-[max(1.25rem,env(safe-area-inset-bottom))] pl-[max(2.5rem,env(safe-area-inset-left))] sm:pt-[max(3rem,env(safe-area-inset-top))] sm:pl-[max(4rem,env(safe-area-inset-left))]">
+      <div className="relative z-10 flex h-full w-full flex-col justify-between pt-[max(1.25rem,env(safe-area-inset-top))] pr-[max(1.5rem,env(safe-area-inset-right))] pb-[max(0.85rem,env(safe-area-inset-bottom))] pl-[max(1.75rem,env(safe-area-inset-left))] sm:pt-[max(2.25rem,env(safe-area-inset-top))] sm:pl-[max(3rem,env(safe-area-inset-left))] lg:pt-[max(3.25rem,env(safe-area-inset-top))] lg:pl-[max(4.5rem,env(safe-area-inset-left))]">
         <div className="max-w-md">
           {/* Game Logo */}
-          <header className="mb-8 sm:mb-10">
-            <h1 className="font-serif text-[clamp(1.9rem,4vw,3.35rem)] leading-[1.06] font-normal tracking-[0.06em] text-[#f4f1ea] [text-wrap:balance]">
+          <header className="mb-4 sm:mb-7 lg:mb-10">
+            <h1 className="font-serif text-[clamp(1.65rem,3.9vw,3.45rem)] leading-[1.06] font-normal tracking-[0.06em] text-[#f4f1ea] [text-wrap:balance]">
               {STUDIO_INFO.gameTitle}
             </h1>
-            <p className="mt-1.5 font-serif text-sm tracking-[0.36em] text-[#d93a3a]/90 sm:text-base">
+            <p className="mt-1 font-serif text-xs tracking-[0.34em] text-[#d93a3a]/90 sm:mt-1.5 sm:text-sm lg:text-base">
               {STUDIO_INFO.gameTitleJp}
             </p>
           </header>
 
           {/* Plain Vertical Text Menu */}
-          <nav aria-label="Main Menu" className="flex flex-col items-start gap-0.5 sm:gap-1">
+          <nav aria-label="Main Menu" className="flex flex-col items-start gap-0 sm:gap-0.5 lg:gap-1">
             {items.map((item, idx) => {
               const selected = idx === selectedIndex;
               return (
@@ -229,15 +239,15 @@ export function MainMenu({
                     setSelectedIndex(idx);
                     activateItem(item.id);
                   }}
-                  className={`group flex min-h-[48px] origin-left items-center py-1 text-left font-serif text-[clamp(1.15rem,2.1vw,1.5rem)] tracking-[0.1em] whitespace-nowrap transition-all duration-150 ease-out focus:outline-none ${
+                  className={`group flex min-h-[44px] origin-left items-center py-0.5 text-left font-serif text-[clamp(1.05rem,2vw,1.5rem)] tracking-[0.1em] whitespace-nowrap transition-all duration-150 ease-out focus:outline-none sm:min-h-[48px] sm:py-1 ${
                     selected
                       ? 'translate-x-1 scale-[1.07] text-[#f4f1ea]'
-                      : 'text-[#ece8df]/60 hover:text-[#f4f1ea]/90'
+                      : 'text-[#ece8df]/62 hover:text-[#f4f1ea]/92'
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className={`mr-3 inline-block h-[18px] w-[3px] bg-[#d93a3a] transition-opacity duration-150 ${
+                    className={`mr-3 inline-block h-[16px] w-[3px] bg-[#d93a3a] transition-opacity duration-150 sm:h-[18px] ${
                       selected ? 'opacity-100' : 'opacity-0'
                     }`}
                   />
