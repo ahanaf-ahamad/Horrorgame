@@ -472,6 +472,55 @@ def _cap_boundary_loops(bm: bmesh.types.BMesh, mat_index: int = 0) -> int:
         except Exception:
             pass
 
+    # Merge strictly boundary-to-boundary duplicate/near-coincident vertices (closes hairline slits without touching interior)
+    bm.edges.ensure_lookup_table()
+    rem_edges = [e for e in bm.edges if len(e.link_faces) == 1]
+    if rem_edges:
+        b_verts = list({v for e in rem_edges for v in e.verts})
+        if len(b_verts) >= 2:
+            bmesh.ops.remove_doubles(bm, verts=b_verts, dist=0.0012)
+        bm.edges.ensure_lookup_table()
+        rem_edges = [e for e in bm.edges if len(e.link_faces) == 1]
+
+    # Bridge any remaining parallel hairline edge pairs (e.g. 0.3mm-apart lips/seams)
+    if len(rem_edges) >= 2:
+        used_e: set[bmesh.types.BMEdge] = set()
+        for idx_a, ea in enumerate(rem_edges):
+            if ea in used_e or not ea.is_valid or len(ea.link_faces) != 1:
+                continue
+            mid_a = (ea.verts[0].co + ea.verts[1].co) * 0.5
+            len_a = (ea.verts[0].co - ea.verts[1].co).length
+            best_eb = None
+            best_d = 0.005
+            for eb in rem_edges[idx_a + 1:]:
+                if eb in used_e or not eb.is_valid or len(eb.link_faces) != 1:
+                    continue
+                mid_b = (eb.verts[0].co + eb.verts[1].co) * 0.5
+                d_m = (mid_a - mid_b).length
+                if d_m < best_d:
+                    len_b = (eb.verts[0].co - eb.verts[1].co).length
+                    if max(len_a, len_b) > 0 and abs(len_a - len_b) <= 0.35 * max(len_a, len_b):
+                        best_d = d_m
+                        best_eb = eb
+            if best_eb is not None:
+                a0, a1 = ea.verts[0], ea.verts[1]
+                b0, b1 = best_eb.verts[0], best_eb.verts[1]
+                if (a0.co - b1.co).length + (a1.co - b0.co).length < (a0.co - b0.co).length + (a1.co - b1.co).length:
+                    b0, b1 = b1, b0
+                quad_vs = []
+                for vv in (a0, a1, b1, b0):
+                    if vv not in quad_vs:
+                        quad_vs.append(vv)
+                if len(quad_vs) >= 3:
+                    try:
+                        f_slit = bm.faces.new(quad_vs)
+                        f_slit.material_index = mat_index
+                        f_slit.smooth = False
+                        used_e.add(ea)
+                        used_e.add(best_eb)
+                    except ValueError:
+                        pass
+
     if len(bm.faces) > 0:
         bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
