@@ -62,6 +62,9 @@
     "torso-vshape-incr": -0.15,
     "neck-scale-vert-incr": -0.08
   },
+  "stoop": 0.025,
+  "hair_rgb": [112, 114, 118],
+  "iris_rgb": [42, 29, 21],
   "clothing": {
     "cardigan": "oatmeal-beige V-neck knit cardigan, 4 buttons, 2 front welt pockets",
     "shirt": "olive-beige collared dress shirt",
