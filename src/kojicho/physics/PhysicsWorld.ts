@@ -21,11 +21,20 @@ export interface DynamicColliderBinding {
   collider: RAPIER.Collider;
 }
 
+export type PropSoundMaterial =
+  | 'cardboard'
+  | 'wood'
+  | 'plastic'
+  | 'ceramic'
+  | 'glass'
+  | 'metal';
+
 export interface DynamicPropBinding {
   id: string;
   mesh: THREE.Object3D;
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
+  material: PropSoundMaterial;
   radiusXZ: number;
   halfY: number;
   lastBumpMs: number;
@@ -52,19 +61,19 @@ export class PhysicsWorld {
   private readonly tmpCenter = new THREE.Vector3();
   private readonly tmpPos = new THREE.Vector3();
   private readonly tmpQuat = new THREE.Quaternion();
-  private onPropBump?: (intensity: number) => void;
+  private onPropBump?: (intensity: number, material: PropSoundMaterial, pos: THREE.Vector3) => void;
 
   private playerBody!: RAPIER.RigidBody;
   private playerCollider!: RAPIER.Collider;
 
-  // Player physical dimensions (meters) — slim 0.24m radius prevents doorway snagging
-  public readonly radius = 0.24;
-  public readonly standHalfHeight = 0.62; // total capsule height = 2*(0.62 + 0.24) = 1.72 m
-  public readonly crouchHalfHeight = 0.28; // total capsule height = 2*(0.28 + 0.24) = 1.04 m
+  // Player physical dimensions (meters) — slim 0.20m radius prevents doorway/furniture snagging
+  public readonly radius = 0.2;
+  public readonly standHalfHeight = 0.66; // total capsule height = 2*(0.66 + 0.20) = 1.72 m
+  public readonly crouchHalfHeight = 0.32; // total capsule height = 2*(0.32 + 0.20) = 1.04 m
   public readonly standEyeOffset = 0.72; // eye from capsule center -> 1.58 m above feet
   public readonly crouchEyeOffset = 0.44; // eye from capsule center -> 0.96 m above feet
 
-  private currentHalfHeight = 0.62;
+  private currentHalfHeight = 0.66;
   private isCrouched = false;
   private verticalVelocity = 0;
   private grounded = false;
@@ -82,7 +91,7 @@ export class PhysicsWorld {
     controller.setUp({ x: 0, y: 1, z: 0 });
     controller.setMaxSlopeClimbAngle((48 * Math.PI) / 180);
     controller.setMinSlopeSlideAngle((52 * Math.PI) / 180);
-    controller.enableAutostep(0.32, 0.22, true);
+    controller.enableAutostep(0.32, 0.12, true);
     controller.enableSnapToGround(0.32);
     controller.setSlideEnabled(true);
     this.controller = controller;
@@ -257,7 +266,9 @@ export class PhysicsWorld {
     });
   }
 
-  public setPropBumpCallback(cb: (intensity: number) => void): void {
+  public setPropBumpCallback(
+    cb: (intensity: number, material: PropSoundMaterial, pos: THREE.Vector3) => void,
+  ): void {
     this.onPropBump = cb;
   }
 
@@ -272,6 +283,7 @@ export class PhysicsWorld {
     density = 1.6,
     friction = 0.72,
     restitution = 0.14,
+    material: PropSoundMaterial = 'wood',
   ): DynamicPropBinding {
     mesh.updateWorldMatrix(true, false);
     mesh.getWorldPosition(this.tmpPos);
@@ -301,6 +313,7 @@ export class PhysicsWorld {
       mesh,
       body,
       collider,
+      material,
       radiusXZ: Math.hypot(halfExtents[0], halfExtents[2]) * 0.85,
       halfY: halfExtents[1],
       lastBumpMs: 0,
@@ -331,16 +344,16 @@ export class PhysicsWorld {
       const dx = bt.x - pt.x;
       const dz = bt.z - pt.z;
       const dist = Math.hypot(dx, dz);
-      const touchDist = this.radius + p.radiusXZ + 0.09;
+      const touchDist = this.radius + p.radiusXZ + 0.08;
       if (dist >= touchDist || dist < 0.001) continue;
 
       const nx = dx / dist;
       const nz = dz / dist;
       const pushAlign = nx * dirX + nz * dirZ;
-      if (pushAlign < 0.12) continue;
+      if (pushAlign < 0.05) continue;
 
-      const strength = Math.min(1.0, (touchDist - dist) / 0.16) * pushAlign * moveSpeed;
-      const impulseScale = Math.max(0.08, p.body.mass()) * 2.9 * dt * strength;
+      const strength = Math.min(1.0, (touchDist - dist) / 0.14) * pushAlign * moveSpeed;
+      const impulseScale = Math.max(0.08, p.body.mass()) * 3.4 * dt * strength;
       p.body.wakeUp();
       p.body.applyImpulseAtPoint(
         { x: nx * impulseScale, y: impulseScale * 0.08, z: nz * impulseScale },
@@ -348,9 +361,10 @@ export class PhysicsWorld {
         true,
       );
 
-      if (this.onPropBump && strength > 0.32 && now - p.lastBumpMs > 280) {
+      if (this.onPropBump && strength > 0.28 && now - p.lastBumpMs > 280) {
         p.lastBumpMs = now;
-        this.onPropBump(Math.min(1, strength * 0.75));
+        this.tmpPos.set(bt.x, bt.y, bt.z);
+        this.onPropBump(Math.min(1, strength * 0.78), p.material, this.tmpPos);
       }
     }
   }
@@ -376,7 +390,8 @@ export class PhysicsWorld {
       p.prevSpeed = speed;
       if (this.onPropBump && decel > 1.35 && now - p.lastBumpMs > 220) {
         p.lastBumpMs = now;
-        this.onPropBump(Math.min(1, decel * 0.28));
+        this.tmpPos.set(t.x, t.y, t.z);
+        this.onPropBump(Math.min(1, decel * 0.28), p.material, this.tmpPos);
       }
     }
   }
@@ -465,7 +480,11 @@ export class PhysicsWorld {
       z: desiredVz * dt,
     };
 
-    this.controller.computeColliderMovement(this.playerCollider, desiredTranslation);
+    this.controller.computeColliderMovement(
+      this.playerCollider,
+      desiredTranslation,
+      this.rapier.QueryFilterFlags.EXCLUDE_DYNAMIC,
+    );
     const corrected = this.controller.computedMovement();
     this.grounded = this.controller.computedGrounded();
 

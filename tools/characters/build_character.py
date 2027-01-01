@@ -16,10 +16,19 @@ Stages:
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import json
 import math
+import sys
+import traceback
 from pathlib import Path
 from typing import Any
+
+faulthandler.enable()
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(line_buffering=True)
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(line_buffering=True)
 
 import bmesh
 import bpy
@@ -422,6 +431,8 @@ def extract_garment_shell(
     bpy.context.scene.collection.objects.link(obj)
 
     if solidify_m > 0.0:
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
         bpy.context.view_layer.objects.active = obj
         sol = obj.modifiers.new(name="Solidify", type="SOLIDIFY")
         sol.thickness = solidify_m
@@ -660,46 +671,61 @@ def build_sato_wardrobe_and_hair(
     # Decimate cardigan shell FIRST so buttons and pockets remain sharp and un-mangled!
     decimate_obj(card_obj, 0.28)
 
-    # Place 4 horn buttons & 2 welt pockets projected flush onto decimated cardigan front
+    # Place 4 horn buttons & 2 welt pockets via pure bmesh (zero operator context issues)
     kd_card = KDTree(len(card_obj.data.vertices))
     for i, v in enumerate(card_obj.data.vertices):
         kd_card.insert(v.co, i)
     kd_card.balance()
 
+    def build_bmesh_object(obj_name: str, bm_src: bmesh.types.BMesh, mats: list[bpy.types.Material]) -> bpy.types.Object:
+        bm_src.normal_update()
+        mesh_new = bpy.data.meshes.new(f"{obj_name}_Mesh")
+        bm_src.to_mesh(mesh_new)
+        bm_src.free()
+        for m_item in mats:
+            mesh_new.materials.append(m_item)
+        for p in mesh_new.polygons:
+            p.use_smooth = True
+        new_obj = bpy.data.objects.new(obj_name, mesh_new)
+        bpy.context.scene.collection.objects.link(new_obj)
+        return new_obj
+
     # 4 buttons from V-apex down onto ribbed waistband hem (matching Sato ref)
     btn_z_vals = np.linspace(v_apex_z - 0.015, hip_hem_z + 0.022, 4)
-    button_objs: list[bpy.types.Object] = []
-    for bi, bz in enumerate(btn_z_vals):
+    bm_btn = bmesh.new()
+    rot_face = facing.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    for bz in btn_z_vals:
         probe = Vector((spine_center.x, spine_center.y + facing.y * 0.35, float(bz)))
         co, _idx, _dist = kd_card.find(probe)
-        bpy.ops.mesh.primitive_cylinder_add(
-            vertices=8, radius=0.010, depth=0.005, location=co + facing * 0.0025
+        xf = Matrix.Translation(co + facing * 0.0025) @ rot_face
+        bmesh.ops.create_cone(
+            bm_btn,
+            cap_ends=True,
+            cap_tris=False,
+            segments=8,
+            radius1=0.010,
+            radius2=0.010,
+            depth=0.005,
+            matrix=xf,
         )
-        btn = bpy.context.active_object
-        btn.name = f"{name}_Button_{bi}"
-        btn.rotation_euler = facing.to_track_quat("Z", "Y").to_euler()
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        btn.data.materials.append(mat_button)
-        button_objs.append(btn)
+    btn_obj = build_bmesh_object(f"{name}_Buttons", bm_btn, [mat_button])
 
     # 2 welt pockets on lower front cardigan hips
+    bm_pkt = bmesh.new()
     pocket_z = hip_hem_z + 0.085
     for side_x in (-0.092, 0.092):
         probe = Vector((spine_center.x + side_x, spine_center.y + facing.y * 0.35, pocket_z))
         co, _idx, _dist = kd_card.find(probe)
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=co + facing * 0.002)
-        pkt = bpy.context.active_object
-        pkt.name = f"{name}_Pocket_{side_x:.2f}"
-        pkt.scale = (0.068, 0.012, 0.015)
-        pkt.rotation_euler = (0.0, 0.0, -side_x * 1.4)
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        pkt.data.materials.append(mat_cardigan_trim)
-        button_objs.append(pkt)
+        rot_p = Matrix.Rotation(-side_x * 1.4, 4, "Z")
+        scale_p = Matrix.Diagonal((0.068, 0.012, 0.015, 1.0))
+        xf_p = Matrix.Translation(co + facing * 0.002) @ rot_p @ scale_p
+        bmesh.ops.create_cube(bm_pkt, size=1.0, matrix=xf_p)
+    pkt_obj = build_bmesh_object(f"{name}_Pockets", bm_pkt, [mat_cardigan_trim])
 
     bpy.ops.object.select_all(action="DESELECT")
     card_obj.select_set(True)
-    for b in button_objs:
-        b.select_set(True)
+    btn_obj.select_set(True)
+    pkt_obj.select_set(True)
     bpy.context.view_layer.objects.active = card_obj
     bpy.ops.object.join()
     transfer_weights_kdtree(card_obj, arm_obj, kd, data)
@@ -735,68 +761,84 @@ def build_sato_wardrobe_and_hair(
     transfer_weights_kdtree(slipper_obj, arm_obj, kd, data)
     created_objs.append(slipper_obj)
 
-    # 5. WIRE-RIM GLASSES ANCHORED TO EYES (Head bone weighted)
-    glass_parts: list[bpy.types.Object] = []
+    # 5. WIRE-RIM GLASSES ANCHORED TO EYES (Pure bmesh, Head bone weighted)
+    bm_gl = bmesh.new()
     lens_front = facing * 0.025
     el_pos = eye_l + lens_front
     er_pos = eye_r + lens_front
     rim_r = 0.0185
-    for tag, epos in (("L", el_pos), ("R", er_pos)):
-        # Round-oval thin metal wire rim (low-poly clean segment count)
-        bpy.ops.curve.primitive_bezier_circle_add(radius=rim_r, location=epos)
-        curve_obj = bpy.context.active_object
-        curve_obj.data.resolution_u = 5
-        curve_obj.data.bevel_depth = 0.0012
-        curve_obj.data.bevel_resolution = 1
-        curve_obj.scale = (1.08, 0.88, 1.0)
-        curve_obj.rotation_euler = facing.to_track_quat("Z", "Y").to_euler()
-        bpy.ops.object.convert(target="MESH")
-        rim_mesh = bpy.context.active_object
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        rim_mesh.name = f"{name}_Rim_{tag}"
-        rim_mesh.data.materials.append(mat_metal)
-        glass_parts.append(rim_mesh)
+    fwd_vec = facing.normalized()
+    up_vec_g = Vector((0.0, 0.0, 1.0))
+    right_vec_g = up_vec_g.cross(fwd_vec).normalized()
 
-        # Thin subtle lens disc
-        bpy.ops.mesh.primitive_circle_add(vertices=14, radius=rim_r * 0.96, fill_type="NGON", location=epos)
-        lens = bpy.context.active_object
-        lens.scale = (1.06, 0.86, 1.0)
-        lens.rotation_euler = facing.to_track_quat("Z", "Y").to_euler()
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        lens.data.materials.append(mat_lens)
-        glass_parts.append(lens)
+    def add_glasses_lens_and_rim(center_pos: Vector) -> None:
+        n_maj = 16
+        n_min = 6
+        tube_r = 0.0012
+        rings: list[list[bmesh.types.BMVert]] = []
+        for i in range(n_maj):
+            u = (i / n_maj) * math.pi * 2.0
+            cu, su = math.cos(u), math.sin(u)
+            pt_c = center_pos + right_vec_g * (cu * rim_r * 1.08) + up_vec_g * (su * rim_r * 0.88)
+            rad_dir = (right_vec_g * cu + up_vec_g * su).normalized()
+            ring_v = []
+            for j in range(n_min):
+                v = (j / n_min) * math.pi * 2.0
+                pt = pt_c + rad_dir * (math.cos(v) * tube_r) + fwd_vec * (math.sin(v) * tube_r)
+                ring_v.append(bm_gl.verts.new(pt))
+            rings.append(ring_v)
+        for i in range(n_maj):
+            ni = (i + 1) % n_maj
+            for j in range(n_min):
+                nj = (j + 1) % n_min
+                f = bm_gl.faces.new([rings[i][j], rings[ni][j], rings[ni][nj], rings[i][nj]])
+                f.material_index = 0
 
-        # Delicate temple arm sweeping smoothly back above ear
-        sign_x = 1.0 if epos.x >= spine_center.x else -1.0
-        arm_start = epos + Vector((sign_x * rim_r * 1.05, 0.0, 0.002))
-        arm_end = arm_start - facing * 0.115 + Vector((sign_x * 0.008, 0.0, -0.004))
+        # Thin subtle lens disc (material_index = 1)
+        lens_vs = []
+        n_lens = 14
+        for i in range(n_lens):
+            u = (i / n_lens) * math.pi * 2.0
+            pt = center_pos + right_vec_g * (math.cos(u) * rim_r * 1.04) + up_vec_g * (math.sin(u) * rim_r * 0.84)
+            lens_vs.append(bm_gl.verts.new(pt))
+        f_lens = bm_gl.faces.new(lens_vs)
+        f_lens.material_index = 1
+
+        # Delicate temple arm sweeping smoothly back above ear (material_index = 0)
+        sign_x = 1.0 if center_pos.x >= spine_center.x else -1.0
+        arm_start = center_pos + Vector((sign_x * rim_r * 1.05, 0.0, 0.002))
+        arm_end = arm_start - fwd_vec * 0.115 + Vector((sign_x * 0.008, 0.0, -0.004))
         arm_dir = arm_end - arm_start
         arm_mid = (arm_start + arm_end) * 0.5
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=arm_mid)
-        t_arm = bpy.context.active_object
-        t_arm.scale = (0.002, arm_dir.length, 0.0025)
-        t_arm.rotation_euler = arm_dir.to_track_quat("Y", "Z").to_euler()
-        bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-        t_arm.data.materials.append(mat_metal)
-        glass_parts.append(t_arm)
+        rot_arm = arm_dir.to_track_quat("Y", "Z").to_matrix().to_4x4()
+        scale_arm = Matrix.Diagonal((0.002, arm_dir.length, 0.0025, 1.0))
+        res_arm = bmesh.ops.create_cube(bm_gl, size=1.0, matrix=Matrix.Translation(arm_mid) @ rot_arm @ scale_arm)
+        for v in res_arm["verts"]:
+            for lf in v.link_faces:
+                lf.material_index = 0
 
-    # Nose bridge connecting inner rims
+    add_glasses_lens_and_rim(el_pos)
+    add_glasses_lens_and_rim(er_pos)
+
+    # Nose bridge connecting inner rims (material_index = 0)
     bridge_pos = (el_pos + er_pos) * 0.5 + Vector((0.0, 0.0, 0.004))
     bridge_len = max(0.01, (el_pos - er_pos).length - rim_r * 1.9)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.0012, depth=bridge_len, location=bridge_pos)
-    bridge = bpy.context.active_object
-    bridge.rotation_euler = (0.0, math.pi * 0.5, 0.0)
-    bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    bridge.data.materials.append(mat_metal)
-    glass_parts.append(bridge)
+    bridge_rot = (el_pos - er_pos).to_track_quat("Z", "Y").to_matrix().to_4x4()
+    res_br = bmesh.ops.create_cone(
+        bm_gl,
+        cap_ends=True,
+        cap_tris=False,
+        segments=8,
+        radius1=0.0012,
+        radius2=0.0012,
+        depth=bridge_len,
+        matrix=Matrix.Translation(bridge_pos) @ bridge_rot,
+    )
+    for v in res_br["verts"]:
+        for lf in v.link_faces:
+            lf.material_index = 0
 
-    bpy.ops.object.select_all(action="DESELECT")
-    for gp in glass_parts:
-        gp.select_set(True)
-    bpy.context.view_layer.objects.active = glass_parts[0]
-    bpy.ops.object.join()
-    glasses_obj = bpy.context.active_object
-    glasses_obj.name = f"{name}_Glasses"
+    glasses_obj = build_bmesh_object(f"{name}_Glasses", bm_gl, [mat_metal, mat_lens])
     assign_rigid_weight(glasses_obj, arm_obj, "head")
     created_objs.append(glasses_obj)
 
@@ -899,7 +941,7 @@ def build_sato_wardrobe_and_hair(
     bpy.ops.object.select_all(action="DESELECT")
     hair_cap_obj.select_set(True)
     hair_cards_obj.select_set(True)
-    bpy.context.view_layer.objects.active = hair_cards_obj
+    bpy.context.view_layer.objects.active = hair_cap_obj
     bpy.ops.object.join()
     hair_obj = bpy.context.active_object
     hair_obj.name = f"{name}_Hair"
@@ -962,71 +1004,1162 @@ def build_sato_wardrobe_and_hair(
     return all_objs
 
 
+def _setup_body_skin_and_eyes(
+    name: str,
+    body_obj: bpy.types.Object,
+    masks: dict[str, np.ndarray],
+    skin_rgba: tuple[float, float, float, float],
+) -> None:
+    mat_skin = make_pbr_material(f"{name}_SkinClay", skin_rgba, roughness=0.62)
+    mat_eye_sclera = make_pbr_material(f"{name}_EyeSclera", (0.88, 0.87, 0.85, 1.0), roughness=0.14, specular=0.65)
+    body_obj.data.materials.clear()
+    body_obj.data.materials.append(mat_skin)
+    body_obj.data.materials.append(mat_eye_sclera)
+    f_eyes = masks["eye_front.L"] | masks["eye_front.R"] | masks["eye_back.L"] | masks["eye_back.R"]
+    for fi, poly in enumerate(body_obj.data.polygons):
+        poly.material_index = 1 if (fi < len(f_eyes) and f_eyes[fi]) else 0
+
+
+def _decimate_obj(obj: bpy.types.Object, ratio: float, protect_group: str | None = None) -> None:
+    bpy.context.view_layer.objects.active = obj
+    dec = obj.modifiers.new(name="Decimate", type="DECIMATE")
+    dec.ratio = ratio
+    if protect_group and protect_group in obj.vertex_groups:
+        dec.vertex_group = protect_group
+        dec.invert_vertex_group = True
+        dec.vertex_group_factor = 0.85
+    bpy.ops.object.modifier_apply(modifier=dec.name)
+
+
+def _build_bmesh_object(
+    obj_name: str,
+    bm_src: bmesh.types.BMesh,
+    mats: list[bpy.types.Material],
+) -> bpy.types.Object:
+    bm_src.normal_update()
+    mesh_new = bpy.data.meshes.new(f"{obj_name}_Mesh")
+    bm_src.to_mesh(mesh_new)
+    bm_src.free()
+    for m_item in mats:
+        mesh_new.materials.append(m_item)
+    for p in mesh_new.polygons:
+        p.use_smooth = True
+    new_obj = bpy.data.objects.new(obj_name, mesh_new)
+    bpy.context.scene.collection.objects.link(new_obj)
+    return new_obj
+
+
+def _cull_and_decimate_body(
+    body_obj: bpy.types.Object,
+    data: dict[str, Any],
+    facing: Vector,
+    keep_face_fn,
+    keep_feet_detail: bool = False,
+    body_ratio: float = 0.36,
+) -> None:
+    verts = data["verts"]
+    faces = data["faces"]
+    masks = data["part_masks"]
+    bone_labels = data["bone_labels"]
+    heads = data["bone_heads"]
+
+    def bhead(label: str) -> Vector:
+        idx = bone_labels.index(label)
+        return Vector((float(heads[idx, 0]), float(heads[idx, 1]), float(heads[idx, 2])))
+
+    neck_z = bhead("neck02").z
+    wrist_l = bhead("wrist.L")
+    wrist_r = bhead("wrist.R")
+    foot_l = bhead("foot.L")
+    foot_r = bhead("foot.R")
+    head_pos_v = bhead("head")
+
+    bm_b = bmesh.new()
+    bm_b.from_mesh(body_obj.data)
+    bm_b.faces.ensure_lookup_table()
+    keep_skin = np.zeros(len(bm_b.faces), dtype=bool)
+    f_cent = verts[faces].mean(axis=1)
+    for fi in range(len(bm_b.faces)):
+        if keep_face_fn(fi, f_cent[fi]):
+            keep_skin[fi] = True
+
+    faces_del = [bm_b.faces[i] for i, k in enumerate(keep_skin) if not k]
+    if faces_del:
+        bmesh.ops.delete(bm_b, geom=faces_del, context="FACES")
+    orphan = [v for v in bm_b.verts if not v.link_faces]
+    if orphan:
+        bmesh.ops.delete(bm_b, geom=orphan, context="VERTS")
+    bm_b.to_mesh(body_obj.data)
+    bm_b.free()
+    body_obj.data.update()
+
+    vg_keep = body_obj.vertex_groups.new(name="KeepDetail")
+    keep_idxs = []
+    for vi, v in enumerate(body_obj.data.vertices):
+        is_hand_pt = (v.co - wrist_l).length < 0.22 or (v.co - wrist_r).length < 0.22
+        is_face_pt = v.co.z >= neck_z - 0.01 and (v.co - head_pos_v).dot(facing) > -0.04
+        is_foot_pt = keep_feet_detail and ((v.co - foot_l).length < 0.22 or (v.co - foot_r).length < 0.22)
+        if is_hand_pt or is_face_pt or is_foot_pt:
+            keep_idxs.append(vi)
+    if keep_idxs:
+        vg_keep.add(keep_idxs, 1.0, "REPLACE")
+
+    _decimate_obj(body_obj, body_ratio, protect_group="KeepDetail")
+    if "KeepDetail" in body_obj.vertex_groups:
+        body_obj.vertex_groups.remove(body_obj.vertex_groups["KeepDetail"])
+
+
+def _build_layered_hair(
+    name: str,
+    arm_obj: bpy.types.Object,
+    body_obj: bpy.types.Object,
+    data: dict[str, Any],
+    facing: Vector,
+    preview_dir: Path,
+    hair_rgb: tuple[int, int, int],
+    scalp_keep_fn,
+    card_specs: list[tuple[float, float, float, float, float]],
+    seed: int = 42,
+) -> bpy.types.Object:
+    """Builds fitted scalp cap + oriented tapered UV strand cards weighted cleanly to head bone."""
+    verts = data["verts"]
+    faces = data["faces"]
+    masks = data["part_masks"]
+    bone_labels = data["bone_labels"]
+    heads = data["bone_heads"]
+
+    def bhead(label: str) -> Vector:
+        idx = bone_labels.index(label)
+        return Vector((float(heads[idx, 0]), float(heads[idx, 1]), float(heads[idx, 2])))
+
+    head_pos = bhead("head")
+    f_cent = verts[faces].mean(axis=1)
+    head_verts = verts[np.unique(faces[masks["head"]])]
+    kd_head = build_body_kdtree(head_verts)
+
+    hair_tex_path = generate_hair_strand_texture(preview_dir / f"{name}_hair_strands.png", hair_rgb)
+    mat_hair_cap = make_pbr_material(
+        f"{name}_HairCap",
+        (hair_rgb[0] / 255.0 * 0.72, hair_rgb[1] / 255.0 * 0.72, hair_rgb[2] / 255.0 * 0.72, 1.0),
+        roughness=0.78,
+    )
+    mat_hair_card = make_hair_card_material(f"{name}_HairCardMat", hair_tex_path)
+
+    f_scalp = np.zeros(len(faces), dtype=bool)
+    for fi in range(len(faces)):
+        if not masks["head"][fi]:
+            continue
+        if scalp_keep_fn(f_cent[fi]):
+            f_scalp[fi] = True
+
+    hair_cap_obj = extract_garment_shell(
+        f"{name}_HairCap", body_obj, f_scalp, 0.004, mat_hair_cap, smooth_iters=1, solidify_m=0.0, rim_only=False
+    )
+
+    bm_h = bmesh.new()
+    uv_layer = bm_h.loops.layers.uv.new("UVMap")
+    back_dir = -facing
+
+    for yaw_off, start_z, length_m, width_m, out_flare in card_specs:
+        ca, sa = math.cos(yaw_off), math.sin(yaw_off)
+        rad_dir = Vector((
+            back_dir.x * ca - back_dir.y * sa,
+            back_dir.x * sa + back_dir.y * ca,
+            0.0,
+        )).normalized()
+        tan_dir = Vector((0.0, 0.0, 1.0)).cross(rad_dir).normalized()
+
+        rows = 5
+        cols = 2
+        grid_v = []
+        for r in range(rows + 1):
+            vt = r / rows
+            z_cur = start_z - vt * length_m
+            probe = Vector((head_pos.x, head_pos.y, z_cur)) + rad_dir * 0.17
+            h_co, _idx, _d = kd_head.find(probe)
+            out_dir = Vector((h_co.x - head_pos.x, h_co.y - head_pos.y, 0.0))
+            if out_dir.length < 1e-4:
+                out_dir = rad_dir
+            else:
+                out_dir.normalize()
+            flare = 0.006 + out_flare * (vt ** 1.2) + 0.004 * math.sin(vt * math.pi)
+            base_pt = h_co + out_dir * flare
+            row_v = []
+            for c in range(cols + 1):
+                uc = c / cols
+                w_off = (uc - 0.5) * width_m * (1.0 - 0.28 * vt)
+                pt = base_pt + tan_dir * w_off
+                row_v.append(bm_h.verts.new(pt))
+            grid_v.append(row_v)
+
+        for r in range(rows):
+            for c in range(cols):
+                v00, v10 = grid_v[r][c], grid_v[r][c + 1]
+                v01, v11 = grid_v[r + 1][c], grid_v[r + 1][c + 1]
+                f = bm_h.faces.new([v00, v10, v11, v01])
+                uvs_f = [
+                    (c / cols, 1.0 - r / rows),
+                    ((c + 1) / cols, 1.0 - r / rows),
+                    ((c + 1) / cols, 1.0 - (r + 1) / rows),
+                    (c / cols, 1.0 - (r + 1) / rows),
+                ]
+                for loop, uv_val in zip(f.loops, uvs_f):
+                    loop[uv_layer].uv = uv_val
+
+    bm_h.normal_update()
+    hair_cards_mesh = bpy.data.meshes.new(f"{name}_HairCardsMesh")
+    bm_h.to_mesh(hair_cards_mesh)
+    bm_h.free()
+    hair_cards_mesh.materials.append(mat_hair_card)
+    hair_cards_obj = bpy.data.objects.new(f"{name}_HairCards", hair_cards_mesh)
+    bpy.context.scene.collection.objects.link(hair_cards_obj)
+
+    _decimate_obj(hair_cap_obj, 0.35)
+
+    bpy.ops.object.select_all(action="DESELECT")
+    hair_cap_obj.select_set(True)
+    hair_cards_obj.select_set(True)
+    bpy.context.view_layer.objects.active = hair_cap_obj
+    bpy.ops.object.join()
+    hair_obj = bpy.context.active_object
+    hair_obj.name = f"{name}_Hair"
+    assign_rigid_weight(hair_obj, arm_obj, "head")
+    return hair_obj
+
+
+def build_haruto_wardrobe_and_hair(
+    name: str,
+    arm_obj: bpy.types.Object,
+    body_obj: bpy.types.Object,
+    data: dict[str, Any],
+    facing: Vector,
+    preview_dir: Path,
+) -> list[bpy.types.Object]:
+    """Haruto: Dark indigo jeans, sneakers, grey hoodie w/ hood+drawstrings, open navy peacoat w/ lapels+buttons+pockets, black backpack + straps, choppy dark hair."""
+    verts = data["verts"]
+    faces = data["faces"]
+    masks = data["part_masks"]
+    bone_labels = data["bone_labels"]
+    heads = data["bone_heads"]
+    kd = build_body_kdtree(verts)
+
+    def bhead(label: str) -> Vector:
+        idx = bone_labels.index(label)
+        return Vector((float(heads[idx, 0]), float(heads[idx, 1]), float(heads[idx, 2])))
+
+    neck_z = bhead("neck02").z
+    shoulder_z = bhead("clavicle.L").z
+    chest_z = bhead("spine04").z
+    waist_z = bhead("spine02").z
+    hip_hem_z = waist_z - 0.19
+    ankle_z = max(bhead("foot.L").z, bhead("foot.R").z) + 0.038
+    wrist_l = bhead("wrist.L")
+    wrist_r = bhead("wrist.R")
+    eye_l = bhead("eye.L")
+    eye_r = bhead("eye.R")
+    head_pos = bhead("head")
+    spine_center = bhead("spine03")
+
+    arm_bones = {
+        i for i, lbl in enumerate(bone_labels)
+        if any(k in lbl for k in ("upperarm", "lowerarm", "wrist", "finger", "metacarpal"))
+    }
+    is_arm_vert = np.array([
+        int(data["v_bone_idx"][vi, 0]) in arm_bones and float(data["v_bone_w"][vi, 0]) > 0.35
+        for vi in range(len(verts))
+    ], dtype=bool)
+
+    f_cent = verts[faces].mean(axis=1)
+    f_hand = masks["hand.L"] | masks["hand.R"]
+    f_foot = masks["foot.L"] | masks["foot.R"]
+    f_head_eyes = (
+        masks["head"] | masks["eye_front.L"] | masks["eye_front.R"]
+        | masks["eye_back.L"] | masks["eye_back.R"]
+        | masks["eye_cavity.L"] | masks["eye_cavity.R"] | masks["mouth_cavity"]
+    )
+    f_arm = np.any(is_arm_vert[faces], axis=1) & (~f_hand)
+
+    _setup_body_skin_and_eyes(name, body_obj, masks, (0.62, 0.48, 0.39, 1.0))
+
+    mat_jeans = make_pbr_material(f"{name}_TrouserMat", (0.14, 0.18, 0.25, 1.0), roughness=0.84)
+    mat_hoodie = make_pbr_material(f"{name}_HoodieMat", (0.40, 0.42, 0.44, 1.0), roughness=0.90)
+    mat_coat = make_pbr_material(f"{name}_CoatMat", (0.13, 0.16, 0.22, 1.0), roughness=0.78)
+    mat_coat_trim = make_pbr_material(f"{name}_CoatTrim", (0.09, 0.11, 0.16, 1.0), roughness=0.82)
+    mat_button = make_pbr_material(f"{name}_ButtonMat", (0.06, 0.07, 0.08, 1.0), roughness=0.35)
+    mat_pack = make_pbr_material(f"{name}_BackpackMat", (0.10, 0.11, 0.12, 1.0), roughness=0.86)
+    mat_shoe = make_pbr_material(f"{name}_ShoeMat", (0.16, 0.17, 0.19, 1.0), roughness=0.74)
+
+    created_objs: list[bpy.types.Object] = []
+
+    # 1. Indigo denim jeans
+    f_trouser = (f_cent[:, 2] <= waist_z + 0.04) & (f_cent[:, 2] >= ankle_z - 0.015) & (~f_foot) & (~f_arm) & (~f_hand)
+    trouser_obj = extract_garment_shell(
+        f"{name}_Trousers",
+        body_obj,
+        f_trouser,
+        lambda co: 0.012 + 0.012 * max(0.0, min(1.0, (waist_z - co.z) / max(0.2, waist_z - ankle_z))),
+        mat_jeans,
+        smooth_iters=3,
+        solidify_m=0.004,
+    )
+    transfer_weights_kdtree(trouser_obj, arm_obj, kd, data)
+    _decimate_obj(trouser_obj, 0.30)
+    created_objs.append(trouser_obj)
+
+    # 2. Grey drawstring hoodie (visible in front opening + folded back hood + drawstrings)
+    front_dir_2d = np.array([facing.x, facing.y], dtype=np.float32)
+    f_hoodie = (
+        (f_cent[:, 2] >= waist_z - 0.05)
+        & (f_cent[:, 2] <= neck_z + 0.005)
+        & (~f_arm)
+        & (~f_head_eyes)
+    )
+    hoodie_obj = extract_garment_shell(
+        f"{name}_Hoodie", body_obj, f_hoodie, 0.009, mat_hoodie, smooth_iters=2, solidify_m=0.004, rim_only=True
+    )
+    _decimate_obj(hoodie_obj, 0.28)
+
+    # Add sculpted back hood ring + kangaroo pocket + drawstrings
+    bm_hd = bmesh.new()
+    neck_p = bhead("neck01")
+    hood_segs = 14
+    for i in range(hood_segs):
+        a0 = -0.35 + (i / hood_segs) * (math.pi + 0.70)
+        a1 = -0.35 + ((i + 1) / hood_segs) * (math.pi + 0.70)
+        pts = []
+        for a in (a0, a1):
+            # sweeps behind back (-facing) and wraps softly toward shoulders
+            dir_r = (-facing * math.sin(a) + Vector((1.0, 0.0, 0.0)) * math.cos(a)).normalized()
+            c_pt = Vector((neck_p.x, neck_p.y, shoulder_z + 0.045)) + dir_r * 0.088 - facing * 0.032
+            pts.append((c_pt, dir_r))
+        r_tube = 0.028
+        ring0, ring1 = [], []
+        for c_pt, dir_r in pts:
+            for k in range(6):
+                ka = (k / 6) * math.pi * 2.0
+                off = dir_r * (math.cos(ka) * r_tube) + Vector((0, 0, math.sin(ka) * r_tube))
+                if c_pt is pts[0][0]:
+                    ring0.append(bm_hd.verts.new(c_pt + off))
+                else:
+                    ring1.append(bm_hd.verts.new(c_pt + off))
+        for k in range(6):
+            nk = (k + 1) % 6
+            bm_hd.faces.new([ring0[k], ring1[k], ring1[nk], ring0[nk]])
+
+    # Two thin drawstrings dangling on upper chest
+    for sx in (-0.016, 0.016):
+        p_cord = Vector((spine_center.x + sx, spine_center.y + facing.y * 0.105, chest_z + 0.04))
+        bmesh.ops.create_cone(
+            bm_hd, cap_ends=True, cap_tris=False, segments=6, radius1=0.0035, radius2=0.003, depth=0.11,
+            matrix=Matrix.Translation(p_cord) @ Matrix.Rotation(0.18, 4, "X"),
+        )
+    hood_det_obj = _build_bmesh_object(f"{name}_HoodDetails", bm_hd, [mat_hoodie])
+
+    bpy.ops.object.select_all(action="DESELECT")
+    hoodie_obj.select_set(True)
+    hood_det_obj.select_set(True)
+    bpy.context.view_layer.objects.active = hoodie_obj
+    bpy.ops.object.join()
+    transfer_weights_kdtree(hoodie_obj, arm_obj, kd, data)
+    created_objs.append(hoodie_obj)
+
+    # 3. Open navy-charcoal coat + sleeves + lapels + 3 buttons + 2 flap pockets
+    in_coat = np.zeros(len(faces), dtype=bool)
+    for fi in range(len(faces)):
+        if f_head_eyes[fi] or f_hand[fi] or f_foot[fi]:
+            continue
+        cx, cy, cz = float(f_cent[fi, 0]), float(f_cent[fi, 1]), float(f_cent[fi, 2])
+        if f_arm[fi]:
+            d_wl = (Vector((cx, cy, cz)) - wrist_l).length
+            d_wr = (Vector((cx, cy, cz)) - wrist_r).length
+            if cz > waist_z - 0.15 and d_wl > 0.025 and d_wr > 0.025:
+                in_coat[fi] = True
+            continue
+        if hip_hem_z <= cz <= neck_z + 0.008:
+            rel_xy = np.array([cx - spine_center.x, cy - spine_center.y], dtype=np.float32)
+            fwd = float(np.dot(rel_xy, front_dir_2d))
+            # Wide open front slit revealing grey hoodie & drawstrings
+            if fwd > 0.03 and abs(cx - spine_center.x) < 0.072:
+                continue
+            in_coat[fi] = True
+
+    coat_obj = extract_garment_shell(
+        f"{name}_Coat",
+        body_obj,
+        in_coat,
+        lambda co: 0.0185 if co.z < shoulder_z else 0.0165,
+        mat_coat,
+        smooth_iters=2,
+        solidify_m=0.005,
+        rim_only=True,
+    )
+    _decimate_obj(coat_obj, 0.28)
+
+    # Add coat notched lapels, 3 dark buttons, and 2 lower flap pockets
+    kd_coat = KDTree(len(coat_obj.data.vertices))
+    for i, v in enumerate(coat_obj.data.vertices):
+        kd_coat.insert(v.co, i)
+    kd_coat.balance()
+
+    bm_c = bmesh.new()
+    for side_x in (-1.0, 1.0):
+        probe_l = Vector((spine_center.x + side_x * 0.088, spine_center.y + facing.y * 0.3, chest_z + 0.03))
+        co_l, _, _ = kd_coat.find(probe_l)
+        rot_l = Matrix.Rotation(side_x * 0.28, 4, "Y") @ Matrix.Rotation(-0.12, 4, "X")
+        res_l = bmesh.ops.create_cube(
+            bm_c, size=1.0, matrix=Matrix.Translation(co_l + facing * 0.004) @ rot_l @ Matrix.Diagonal((0.038, 0.008, 0.135, 1.0))
+        )
+        for v in res_l["verts"]:
+            for lf in v.link_faces:
+                lf.material_index = 0
+        # Lower hip pocket flap
+        probe_p = Vector((spine_center.x + side_x * 0.125, spine_center.y + facing.y * 0.3, waist_z - 0.08))
+        co_p, _, _ = kd_coat.find(probe_p)
+        res_p = bmesh.ops.create_cube(
+            bm_c, size=1.0, matrix=Matrix.Translation(co_p + facing * 0.004) @ Matrix.Diagonal((0.064, 0.012, 0.02, 1.0))
+        )
+        for v in res_p["verts"]:
+            for lf in v.link_faces:
+                lf.material_index = 0
+
+    rot_face = facing.to_track_quat("Z", "Y").to_matrix().to_4x4()
+    for bz in np.linspace(chest_z - 0.04, waist_z - 0.08, 3):
+        probe_b = Vector((spine_center.x - 0.082, spine_center.y + facing.y * 0.35, float(bz)))
+        co_b, _, _ = kd_coat.find(probe_b)
+        res_b = bmesh.ops.create_cone(
+            bm_c, cap_ends=True, cap_tris=False, segments=8, radius1=0.009, radius2=0.009, depth=0.005,
+            matrix=Matrix.Translation(co_b + facing * 0.004) @ rot_face,
+        )
+        for v in res_b["verts"]:
+            for lf in v.link_faces:
+                lf.material_index = 1
+
+    coat_det_obj = _build_bmesh_object(f"{name}_CoatDetails", bm_c, [mat_coat_trim, mat_button])
+    bpy.ops.object.select_all(action="DESELECT")
+    coat_obj.select_set(True)
+    coat_det_obj.select_set(True)
+    bpy.context.view_layer.objects.active = coat_obj
+    bpy.ops.object.join()
+    transfer_weights_kdtree(coat_obj, arm_obj, kd, data)
+    created_objs.append(coat_obj)
+
+    # 4. Black canvas backpack + front pocket + curved shoulder straps
+    bm_pk = bmesh.new()
+    back_vec = -facing
+    pack_center = Vector((spine_center.x, spine_center.y, chest_z - 0.05)) + back_vec * 0.165
+    res_pk = bmesh.ops.create_cube(
+        bm_pk, size=1.0, matrix=Matrix.Translation(pack_center) @ Matrix.Diagonal((0.25, 0.125, 0.34, 1.0))
+    )
+    bmesh.ops.bevel(bm_pk, geom=res_pk["verts"], offset=0.032, segments=2, affect="VERTICES")
+    # Front zippered pouch on back face of pack
+    pouch_c = pack_center + back_vec * 0.068 + Vector((0, 0, -0.065))
+    res_po = bmesh.ops.create_cube(
+        bm_pk, size=1.0, matrix=Matrix.Translation(pouch_c) @ Matrix.Diagonal((0.18, 0.045, 0.15, 1.0))
+    )
+    bmesh.ops.bevel(bm_pk, geom=res_po["verts"], offset=0.015, segments=1, affect="VERTICES")
+    # Shoulder straps looping over clavicles down rib sides back to pack base
+    for side_x in (-1.0, 1.0):
+        pts_s = [
+            Vector((spine_center.x + side_x * 0.08, spine_center.y, shoulder_z + 0.01)) + back_vec * 0.11,
+            Vector((spine_center.x + side_x * 0.105, spine_center.y, shoulder_z + 0.04)),
+            Vector((spine_center.x + side_x * 0.11, spine_center.y, chest_z)) + facing * 0.115,
+            Vector((spine_center.x + side_x * 0.125, spine_center.y, waist_z + 0.02)) + facing * 0.105,
+            Vector((spine_center.x + side_x * 0.135, spine_center.y, waist_z - 0.02)) + back_vec * 0.11,
+        ]
+        for s_i in range(len(pts_s) - 1):
+            seg_mid = (pts_s[s_i] + pts_s[s_i + 1]) * 0.5
+            seg_vec = pts_s[s_i + 1] - pts_s[s_i]
+            rot_s = seg_vec.to_track_quat("Z", "Y").to_matrix().to_4x4()
+            bmesh.ops.create_cube(
+                bm_pk, size=1.0, matrix=Matrix.Translation(seg_mid) @ rot_s @ Matrix.Diagonal((0.032, 0.011, seg_vec.length + 0.01, 1.0))
+            )
+    pack_obj = _build_bmesh_object(f"{name}_Backpack", bm_pk, [mat_pack])
+    transfer_weights_kdtree(pack_obj, arm_obj, kd, data)
+    _decimate_obj(pack_obj, 0.65)
+    created_objs.append(pack_obj)
+
+    # 5. Dark canvas sneakers
+    shoe_obj = extract_garment_shell(
+        f"{name}_Shoes", body_obj, f_foot, 0.0085, mat_shoe, smooth_iters=2, solidify_m=0.005, rim_only=True
+    )
+    for v in shoe_obj.data.vertices:
+        if v.co.z < 0.008:
+            v.co.z = 0.0
+    shoe_obj.data.update()
+    transfer_weights_kdtree(shoe_obj, arm_obj, kd, data)
+    _decimate_obj(shoe_obj, 0.40)
+    created_objs.append(shoe_obj)
+
+    # 6. Choppy black layered hair (parted bangs + sideburns + crown/nape cards)
+    eye_z = 0.5 * (eye_l.z + eye_r.z)
+    crown_z = float(verts[np.unique(faces[masks["head"]])][:, 2].max())
+
+    def h_scalp(c: np.ndarray) -> bool:
+        fwd = (Vector((float(c[0]), float(c[1]), 0.0)) - Vector((head_pos.x, head_pos.y, 0.0))).dot(facing)
+        lat = abs(float(c[0]) - head_pos.x)
+        in_crown = c[2] >= eye_z + 0.035 and fwd <= 0.068
+        in_side = c[2] >= eye_z - 0.015 and fwd <= 0.018 and lat >= 0.052
+        in_back = c[2] >= eye_z - 0.065 and fwd <= -0.020
+        return in_crown or in_side or in_back
+
+    h_cards: list[tuple[float, float, float, float, float]] = []
+    # Wispy parted front bangs angled gently left/right above eyebrows
+    for yaw_o, l_m, w_m in [
+        (-2.95, 0.088, 0.034), (-2.68, 0.095, 0.038), (-2.42, 0.105, 0.038),
+        (2.95, 0.088, 0.034), (2.68, 0.095, 0.038), (2.42, 0.105, 0.038),
+    ]:
+        h_cards.append((yaw_o, crown_z - 0.010, l_m, w_m, 0.008))
+    # Sides & back nape layered cards
+    for i in range(14):
+        ang = -2.15 + (i / 13.0) * 4.30
+        h_cards.append((ang, crown_z - 0.018, 0.135, 0.045, 0.012))
+    for i in range(10):
+        ang = -1.35 + (i / 9.0) * 2.70
+        h_cards.append((ang, eye_z + 0.04, 0.095, 0.042, 0.010))
+
+    hair_obj = _build_layered_hair(
+        name, arm_obj, body_obj, data, facing, preview_dir, (24, 26, 30), h_scalp, h_cards, seed=102
+    )
+    created_objs.append(hair_obj)
+
+    # 7. Cull hidden skin + keep face & hands crisp
+    _cull_and_decimate_body(
+        body_obj,
+        data,
+        facing,
+        lambda fi, c: bool(
+            f_head_eyes[fi]
+            or f_hand[fi]
+            or (c[2] >= neck_z - 0.025 and not f_arm[fi])
+            or (f_arm[fi] and ((Vector((float(c[0]), float(c[1]), float(c[2]))) - wrist_l).length < 0.045
+                              or (Vector((float(c[0]), float(c[1]), float(c[2]))) - wrist_r).length < 0.045))
+        ),
+        body_ratio=0.38,
+    )
+
+    all_objs = [body_obj] + created_objs
+    tot = count_total_triangles(all_objs)
+    if tot > 7800:
+        sr = max(0.55, 7400.0 / tot)
+        for g_obj in (trouser_obj, hoodie_obj, coat_obj, shoe_obj):
+            _decimate_obj(g_obj, sr)
+    return all_objs
+
+
+def build_emi_wardrobe_and_hair(
+    name: str,
+    arm_obj: bpy.types.Object,
+    body_obj: bpy.types.Object,
+    data: dict[str, Any],
+    facing: Vector,
+    preview_dir: Path,
+) -> list[bpy.types.Object]:
+    """Emi: Short-sleeve striped konbini uniform shirt + collar + name badge, navy trousers, work shoes, parted low ponytail."""
+    verts = data["verts"]
+    faces = data["faces"]
+    masks = data["part_masks"]
+    bone_labels = data["bone_labels"]
+    heads = data["bone_heads"]
+    kd = build_body_kdtree(verts)
+
+    def bhead(label: str) -> Vector:
+        idx = bone_labels.index(label)
+        return Vector((float(heads[idx, 0]), float(heads[idx, 1]), float(heads[idx, 2])))
+
+    neck_z = bhead("neck02").z
+    chest_z = bhead("spine04").z
+    waist_z = bhead("spine02").z
+    hip_hem_z = waist_z - 0.14
+    ankle_z = max(bhead("foot.L").z, bhead("foot.R").z) + 0.038
+    elbow_l = bhead("lowerarm01.L")
+    elbow_r = bhead("lowerarm01.R")
+    sh_l = bhead("upperarm01.L")
+    sh_r = bhead("upperarm01.R")
+    eye_l = bhead("eye.L")
+    eye_r = bhead("eye.R")
+    head_pos = bhead("head")
+    spine_center = bhead("spine03")
+
+    arm_bones = {
+        i for i, lbl in enumerate(bone_labels)
+        if any(k in lbl for k in ("upperarm", "lowerarm", "wrist", "finger", "metacarpal"))
+    }
+    upperarm_bones = {i for i, lbl in enumerate(bone_labels) if "upperarm" in lbl}
+    is_arm_vert = np.array([int(data["v_bone_idx"][vi, 0]) in arm_bones and float(data["v_bone_w"][vi, 0]) > 0.35 for vi in range(len(verts))], dtype=bool)
+    is_uarm_vert = np.array([int(data["v_bone_idx"][vi, 0]) in upperarm_bones and float(data["v_bone_w"][vi, 0]) > 0.35 for vi in range(len(verts))], dtype=bool)
+
+    f_cent = verts[faces].mean(axis=1)
+    f_hand = masks["hand.L"] | masks["hand.R"]
+    f_foot = masks["foot.L"] | masks["foot.R"]
+    f_head_eyes = (
+        masks["head"] | masks["eye_front.L"] | masks["eye_front.R"]
+        | masks["eye_back.L"] | masks["eye_back.R"]
+        | masks["eye_cavity.L"] | masks["eye_cavity.R"] | masks["mouth_cavity"]
+    )
+    f_arm = np.any(is_arm_vert[faces], axis=1) & (~f_hand)
+    f_upper_sleeve = np.zeros(len(faces), dtype=bool)
+    for fi in range(len(faces)):
+        if np.any(is_uarm_vert[faces[fi]]):
+            pt = Vector((float(f_cent[fi, 0]), float(f_cent[fi, 1]), float(f_cent[fi, 2])))
+            dl = (pt - sh_l).length / max(0.05, (elbow_l - sh_l).length)
+            dr = (pt - sh_r).length / max(0.05, (elbow_r - sh_r).length)
+            if min(dl, dr) < 0.62:
+                f_upper_sleeve[fi] = True
+
+    _setup_body_skin_and_eyes(name, body_obj, masks, (0.68, 0.54, 0.45, 1.0))
+    mat_navy = make_pbr_material(f"{name}_TrouserMat", (0.11, 0.13, 0.18, 1.0), roughness=0.82)
+    mat_shirt = make_pbr_material(f"{name}_ShirtMat", (0.45, 0.52, 0.68, 1.0), roughness=0.82)
+    mat_collar = make_pbr_material(f"{name}_CollarMat", (0.26, 0.34, 0.50, 1.0), roughness=0.80)
+    mat_badge = make_pbr_material(f"{name}_BadgeMat", (0.86, 0.85, 0.82, 1.0), roughness=0.35)
+    mat_shoe = make_pbr_material(f"{name}_ShoeMat", (0.14, 0.15, 0.17, 1.0), roughness=0.72)
+
+    created_objs: list[bpy.types.Object] = []
+
+    # 1. Dark navy uniform trousers
+    f_trouser = (f_cent[:, 2] <= waist_z + 0.03) & (f_cent[:, 2] >= ankle_z - 0.015) & (~f_foot) & (~f_arm) & (~f_hand)
+    trouser_obj = extract_garment_shell(
+        f"{name}_Trousers", body_obj, f_trouser, 0.011, mat_navy, smooth_iters=3, solidify_m=0.004
+    )
+    transfer_weights_kdtree(trouser_obj, arm_obj, kd, data)
+    _decimate_obj(trouser_obj, 0.30)
+    created_objs.append(trouser_obj)
+
+    # 2. Short-sleeve Konbini uniform shirt + collar + white chest badge
+    f_shirt = (
+        ((f_cent[:, 2] >= hip_hem_z) & (f_cent[:, 2] <= neck_z + 0.005) & (~f_arm) & (~f_head_eyes))
+        | f_upper_sleeve
+    )
+    shirt_obj = extract_garment_shell(
+        f"{name}_Shirt", body_obj, f_shirt, 0.010, mat_shirt, smooth_iters=2, solidify_m=0.0035, rim_only=True
+    )
+    _decimate_obj(shirt_obj, 0.28)
+
+    kd_sh = KDTree(len(shirt_obj.data.vertices))
+    for i, v in enumerate(shirt_obj.data.vertices):
+        kd_sh.insert(v.co, i)
+    kd_sh.balance()
+
+    bm_ed = bmesh.new()
+    # Sculpted dark blue V-collar tips
+    for sx in (-1.0, 1.0):
+        probe_c = Vector((spine_center.x + sx * 0.055, spine_center.y + facing.y * 0.25, neck_z - 0.03))
+        co_c, _, _ = kd_sh.find(probe_c)
+        res_c = bmesh.ops.create_cube(
+            bm_ed, size=1.0,
+            matrix=Matrix.Translation(co_c + facing * 0.003) @ Matrix.Rotation(sx * 0.4, 4, "Y") @ Matrix.Diagonal((0.042, 0.008, 0.055, 1.0))
+        )
+        for v in res_c["verts"]:
+            for lf in v.link_faces:
+                lf.material_index = 0
+    # Crisp rectangular white name badge on left chest (+X)
+    probe_b = Vector((spine_center.x + 0.072, spine_center.y + facing.y * 0.3, chest_z + 0.015))
+    co_b, _, _ = kd_sh.find(probe_b)
+    rot_b = facing.to_track_quat("Y", "Z").to_matrix().to_4x4() @ Matrix.Rotation(0.22, 4, "Z")
+    res_b = bmesh.ops.create_cube(
+        bm_ed, size=1.0,
+        matrix=Matrix.Translation(co_b + facing * 0.004) @ rot_b @ Matrix.Diagonal((0.055, 0.006, 0.032, 1.0))
+    )
+    for v in res_b["verts"]:
+        for lf in v.link_faces:
+            lf.material_index = 1
+
+    ed_obj = _build_bmesh_object(f"{name}_ShirtDetails", bm_ed, [mat_collar, mat_badge])
+    bpy.ops.object.select_all(action="DESELECT")
+    shirt_obj.select_set(True)
+    ed_obj.select_set(True)
+    bpy.context.view_layer.objects.active = shirt_obj
+    bpy.ops.object.join()
+    transfer_weights_kdtree(shirt_obj, arm_obj, kd, data)
+    created_objs.append(shirt_obj)
+
+    # 3. Dark work shoes
+    shoe_obj = extract_garment_shell(
+        f"{name}_Shoes", body_obj, f_foot, 0.008, mat_shoe, smooth_iters=2, solidify_m=0.004, rim_only=True
+    )
+    for v in shoe_obj.data.vertices:
+        if v.co.z < 0.007:
+            v.co.z = 0.0
+    shoe_obj.data.update()
+    transfer_weights_kdtree(shoe_obj, arm_obj, kd, data)
+    _decimate_obj(shoe_obj, 0.40)
+    created_objs.append(shoe_obj)
+
+    # 4. Neatly parted hair + low ponytail
+    eye_z = 0.5 * (eye_l.z + eye_r.z)
+    crown_z = float(verts[np.unique(faces[masks["head"]])][:, 2].max())
+
+    def e_scalp(c: np.ndarray) -> bool:
+        fwd = (Vector((float(c[0]), float(c[1]), 0.0)) - Vector((head_pos.x, head_pos.y, 0.0))).dot(facing)
+        lat = abs(float(c[0]) - head_pos.x)
+        return (c[2] >= eye_z + 0.035 and fwd <= 0.068) or (c[2] >= eye_z - 0.015 and fwd <= 0.012 and lat >= 0.052) or (c[2] >= eye_z - 0.065 and fwd <= -0.025)
+
+    e_cards: list[tuple[float, float, float, float, float]] = [
+        (-2.65, crown_z - 0.012, 0.09, 0.042, 0.004),
+        (2.65, crown_z - 0.012, 0.09, 0.042, 0.004),
+        (-1.85, eye_z + 0.05, 0.11, 0.045, 0.006),
+        (1.85, eye_z + 0.05, 0.11, 0.045, 0.006),
+    ]
+    for i in range(6):
+        ang = -0.35 + (i / 5.0) * 0.70
+        e_cards.append((ang, eye_z + 0.01, 0.165, 0.032, 0.026))  # low hanging ponytail locks!
+
+    hair_obj = _build_layered_hair(
+        name, arm_obj, body_obj, data, facing, preview_dir, (22, 23, 27), e_scalp, e_cards, seed=202
+    )
+    created_objs.append(hair_obj)
+
+    # 5. Cull hidden skin (keep head, bare lower arms/hands, neck)
+    _cull_and_decimate_body(
+        body_obj,
+        data,
+        facing,
+        lambda fi, c: bool(
+            f_head_eyes[fi]
+            or f_hand[fi]
+            or (f_arm[fi] and not f_upper_sleeve[fi])
+            or (c[2] >= neck_z - 0.025 and not f_arm[fi])
+        ),
+        body_ratio=0.38,
+    )
+
+    all_objs = [body_obj] + created_objs
+    tot = count_total_triangles(all_objs)
+    if tot > 7800:
+        sr = max(0.55, 7400.0 / tot)
+        for g_obj in (trouser_obj, shirt_obj, shoe_obj):
+            _decimate_obj(g_obj, sr)
+    return all_objs
+
+
+def build_daiki_wardrobe_and_hair(
+    name: str,
+    arm_obj: bpy.types.Object,
+    body_obj: bpy.types.Object,
+    data: dict[str, Any],
+    facing: Vector,
+    preview_dir: Path,
+) -> list[bpy.types.Object]:
+    """Daiki: Soiled off-white crewneck T-shirt, heather-grey sweatpants w/ ribbed ankle cuffs, barefoot, short choppy dark-brown crop."""
+    verts = data["verts"]
+    faces = data["faces"]
+    masks = data["part_masks"]
+    bone_labels = data["bone_labels"]
+    heads = data["bone_heads"]
+    kd = build_body_kdtree(verts)
+
+    def bhead(label: str) -> Vector:
+        idx = bone_labels.index(label)
+        return Vector((float(heads[idx, 0]), float(heads[idx, 1]), float(heads[idx, 2])))
+
+    neck_z = bhead("neck02").z
+    waist_z = bhead("spine02").z
+    hip_hem_z = waist_z - 0.13
+    ankle_z = max(bhead("foot.L").z, bhead("foot.R").z) + 0.045
+    elbow_l = bhead("lowerarm01.L")
+    elbow_r = bhead("lowerarm01.R")
+    sh_l = bhead("upperarm01.L")
+    sh_r = bhead("upperarm01.R")
+    eye_l = bhead("eye.L")
+    eye_r = bhead("eye.R")
+    head_pos = bhead("head")
+
+    arm_bones = {
+        i for i, lbl in enumerate(bone_labels)
+        if any(k in lbl for k in ("upperarm", "lowerarm", "wrist", "finger", "metacarpal"))
+    }
+    upperarm_bones = {i for i, lbl in enumerate(bone_labels) if "upperarm" in lbl}
+    is_arm_vert = np.array([int(data["v_bone_idx"][vi, 0]) in arm_bones and float(data["v_bone_w"][vi, 0]) > 0.35 for vi in range(len(verts))], dtype=bool)
+    is_uarm_vert = np.array([int(data["v_bone_idx"][vi, 0]) in upperarm_bones and float(data["v_bone_w"][vi, 0]) > 0.35 for vi in range(len(verts))], dtype=bool)
+
+    f_cent = verts[faces].mean(axis=1)
+    f_hand = masks["hand.L"] | masks["hand.R"]
+    f_foot = masks["foot.L"] | masks["foot.R"]
+    f_head_eyes = (
+        masks["head"] | masks["eye_front.L"] | masks["eye_front.R"]
+        | masks["eye_back.L"] | masks["eye_back.R"]
+        | masks["eye_cavity.L"] | masks["eye_cavity.R"] | masks["mouth_cavity"]
+    )
+    f_arm = np.any(is_arm_vert[faces], axis=1) & (~f_hand)
+    f_upper_sleeve = np.zeros(len(faces), dtype=bool)
+    for fi in range(len(faces)):
+        if np.any(is_uarm_vert[faces[fi]]):
+            pt = Vector((float(f_cent[fi, 0]), float(f_cent[fi, 1]), float(f_cent[fi, 2])))
+            dl = (pt - sh_l).length / max(0.05, (elbow_l - sh_l).length)
+            dr = (pt - sh_r).length / max(0.05, (elbow_r - sh_r).length)
+            if min(dl, dr) < 0.58:
+                f_upper_sleeve[fi] = True
+
+    _setup_body_skin_and_eyes(name, body_obj, masks, (0.58, 0.44, 0.36, 1.0))
+    mat_sweats = make_pbr_material(f"{name}_TrouserMat", (0.44, 0.46, 0.48, 1.0), roughness=0.90)
+    mat_tee = make_pbr_material(f"{name}_ShirtMat", (0.72, 0.69, 0.62, 1.0), roughness=0.88)
+
+    created_objs: list[bpy.types.Object] = []
+
+    # 1. Loose grey sweatpants ending cleanly above ankle bone (so bare feet remain exposed)
+    f_trouser = (f_cent[:, 2] <= waist_z + 0.04) & (f_cent[:, 2] >= ankle_z) & (~f_foot) & (~f_arm) & (~f_hand)
+    trouser_obj = extract_garment_shell(
+        f"{name}_Trousers", body_obj, f_trouser, 0.014, mat_sweats, smooth_iters=3, solidify_m=0.004
+    )
+    transfer_weights_kdtree(trouser_obj, arm_obj, kd, data)
+    _decimate_obj(trouser_obj, 0.30)
+    created_objs.append(trouser_obj)
+
+    # 2. Soiled short-sleeve crewneck T-shirt
+    f_shirt = (
+        ((f_cent[:, 2] >= hip_hem_z) & (f_cent[:, 2] <= neck_z - 0.005) & (~f_arm) & (~f_head_eyes))
+        | f_upper_sleeve
+    )
+    shirt_obj = extract_garment_shell(
+        f"{name}_Shirt", body_obj, f_shirt, 0.009, mat_tee, smooth_iters=2, solidify_m=0.0035, rim_only=True
+    )
+    transfer_weights_kdtree(shirt_obj, arm_obj, kd, data)
+    _decimate_obj(shirt_obj, 0.28)
+    created_objs.append(shirt_obj)
+
+    # 3. Short choppy dark-brown crop hair
+    eye_z = 0.5 * (eye_l.z + eye_r.z)
+    crown_z = float(verts[np.unique(faces[masks["head"]])][:, 2].max())
+
+    def d_scalp(c: np.ndarray) -> bool:
+        fwd = (Vector((float(c[0]), float(c[1]), 0.0)) - Vector((head_pos.x, head_pos.y, 0.0))).dot(facing)
+        lat = abs(float(c[0]) - head_pos.x)
+        return (c[2] >= eye_z + 0.044 and fwd <= 0.064) or (c[2] >= eye_z and fwd <= 0.012 and lat >= 0.056) or (c[2] >= eye_z - 0.048 and fwd <= -0.025)
+
+    d_cards: list[tuple[float, float, float, float, float]] = []
+    for i in range(12):
+        ang = -3.0 + (i / 11.0) * 6.0
+        d_cards.append((ang, crown_z - 0.010, 0.048, 0.036, 0.005))
+
+    hair_obj = _build_layered_hair(
+        name, arm_obj, body_obj, data, facing, preview_dir, (36, 31, 28), d_scalp, d_cards, seed=303
+    )
+    created_objs.append(hair_obj)
+
+    # 4. Cull hidden torso/upper legs while keeping head, arms below sleeves, and BARE FEET!
+    _cull_and_decimate_body(
+        body_obj,
+        data,
+        facing,
+        lambda fi, c: bool(
+            f_head_eyes[fi]
+            or f_hand[fi]
+            or f_foot[fi]
+            or (c[2] <= ankle_z + 0.035)
+            or (f_arm[fi] and not f_upper_sleeve[fi])
+            or (c[2] >= neck_z - 0.028 and not f_arm[fi])
+        ),
+        keep_feet_detail=True,
+        body_ratio=0.40,
+    )
+
+    all_objs = [body_obj] + created_objs
+    tot = count_total_triangles(all_objs)
+    if tot > 7800:
+        sr = max(0.55, 7400.0 / tot)
+        for g_obj in (trouser_obj, shirt_obj):
+            _decimate_obj(g_obj, sr)
+    return all_objs
+
+
+def build_mio_wardrobe_and_hair(
+    name: str,
+    arm_obj: bpy.types.Object,
+    body_obj: bpy.types.Object,
+    data: dict[str, Any],
+    facing: Vector,
+    preview_dir: Path,
+) -> list[bpy.types.Object]:
+    """Mio: Necrotic grey-blue gaunt body, sleeveless soiled slip dress with jagged torn knee hem, barefoot, long wet stringy black hair."""
+    verts = data["verts"]
+    faces = data["faces"]
+    masks = data["part_masks"]
+    bone_labels = data["bone_labels"]
+    heads = data["bone_heads"]
+    kd = build_body_kdtree(verts)
+
+    def bhead(label: str) -> Vector:
+        idx = bone_labels.index(label)
+        return Vector((float(heads[idx, 0]), float(heads[idx, 1]), float(heads[idx, 2])))
+
+    neck_z = bhead("neck02").z
+    chest_z = bhead("spine04").z
+    waist_z = bhead("spine02").z
+    knee_z = 0.5 * (bhead("lowerleg01.L").z + bhead("lowerleg01.R").z)
+    eye_l = bhead("eye.L")
+    eye_r = bhead("eye.R")
+    head_pos = bhead("head")
+    spine_center = bhead("spine03")
+
+    arm_bones = {
+        i for i, lbl in enumerate(bone_labels)
+        if any(k in lbl for k in ("upperarm", "lowerarm", "wrist", "finger", "metacarpal"))
+    }
+    is_arm_vert = np.array([int(data["v_bone_idx"][vi, 0]) in arm_bones and float(data["v_bone_w"][vi, 0]) > 0.35 for vi in range(len(verts))], dtype=bool)
+    f_cent = verts[faces].mean(axis=1)
+    f_hand = masks["hand.L"] | masks["hand.R"]
+    f_foot = masks["foot.L"] | masks["foot.R"]
+    f_head_eyes = (
+        masks["head"] | masks["eye_front.L"] | masks["eye_front.R"]
+        | masks["eye_back.L"] | masks["eye_back.R"]
+        | masks["eye_cavity.L"] | masks["eye_cavity.R"] | masks["mouth_cavity"]
+    )
+    f_arm = np.any(is_arm_vert[faces], axis=1) & (~f_hand)
+
+    _setup_body_skin_and_eyes(name, body_obj, masks, (0.48, 0.51, 0.54, 1.0))
+    mat_dress = make_pbr_material(f"{name}_DressMat", (0.64, 0.61, 0.55, 1.0), roughness=0.92)
+    mat_dress.use_backface_culling = False
+
+    created_objs: list[bpy.types.Object] = []
+
+    # 1. Sleeveless tattered slip dress: bodice shell on torso + flared pleated skirt down to knees w/ ragged jagged hem!
+    skirt_top_z = waist_z + 0.04
+    skirt_bot_z = knee_z + 0.02
+    f_bodice = (
+        (f_cent[:, 2] >= waist_z - 0.02)
+        & (f_cent[:, 2] <= chest_z + 0.10)
+        & (~f_arm)
+        & (~f_head_eyes)
+    )
+    dress_obj = extract_garment_shell(
+        f"{name}_Dress", body_obj, f_bodice, 0.008, mat_dress, smooth_iters=2, solidify_m=0.0, rim_only=False
+    )
+    _decimate_obj(dress_obj, 0.35)
+
+    # Flared knee-length ragged skirt shell + thin spaghetti shoulder straps built in bmesh
+    bm_d = bmesh.new()
+    rings_n = 7
+    segs_n = 26
+    rng_m = np.random.default_rng(666)
+    z_levels = np.linspace(skirt_top_z, skirt_bot_z, rings_n)
+    ring_verts: list[list[bmesh.types.BMVert]] = []
+    for ri, z_lvl in enumerate(z_levels):
+        t = ri / (rings_n - 1)
+        rx = 0.155 + t * 0.095
+        ry = 0.115 + t * 0.075
+        row = []
+        for si in range(segs_n):
+            ang = (si / segs_n) * math.pi * 2.0
+            fold = 0.009 * math.sin(ang * 7.0 + t * 1.4) * t
+            jag = 0.0
+            if ri == rings_n - 1:
+                jag = (0.035 if si % 2 == 0 else -0.028) + float(rng_m.uniform(-0.015, 0.015))
+            vx = spine_center.x + math.cos(ang) * (rx + fold)
+            vy = spine_center.y + math.sin(ang) * (ry + fold)
+            row.append(bm_d.verts.new(Vector((vx, vy, float(z_lvl) + jag))))
+        ring_verts.append(row)
+    for ri in range(rings_n - 1):
+        for si in range(segs_n):
+            nsi = (si + 1) % segs_n
+            bm_d.faces.new([ring_verts[ri][si], ring_verts[ri][nsi], ring_verts[ri + 1][nsi], ring_verts[ri + 1][si]])
+
+    # Thin straps over shoulders connecting front chest to back bodice
+    strap_base_z = chest_z + 0.08
+    shoulder_top_z = neck_z - 0.035
+    for sx in (-0.095, 0.095):
+        pts_st = [
+            Vector((spine_center.x + sx, spine_center.y, strap_base_z)) + facing * 0.085,
+            Vector((spine_center.x + sx, spine_center.y, shoulder_top_z)) + facing * 0.015,
+            Vector((spine_center.x + sx, spine_center.y, shoulder_top_z)) - facing * 0.025,
+            Vector((spine_center.x + sx, spine_center.y, strap_base_z)) - facing * 0.088,
+        ]
+        for k in range(len(pts_st) - 1):
+            mid_p = (pts_st[k] + pts_st[k + 1]) * 0.5
+            vec_p = pts_st[k + 1] - pts_st[k]
+            rot_p = vec_p.to_track_quat("Z", "Y").to_matrix().to_4x4()
+            bmesh.ops.create_cube(
+                bm_d, size=1.0, matrix=Matrix.Translation(mid_p) @ rot_p @ Matrix.Diagonal((0.016, 0.005, vec_p.length + 0.004, 1.0))
+            )
+
+    skirt_obj = _build_bmesh_object(f"{name}_Skirt", bm_d, [mat_dress])
+    bpy.ops.object.select_all(action="DESELECT")
+    dress_obj.select_set(True)
+    skirt_obj.select_set(True)
+    bpy.context.view_layer.objects.active = dress_obj
+    bpy.ops.object.join()
+    transfer_weights_kdtree(dress_obj, arm_obj, kd, data)
+    created_objs.append(dress_obj)
+
+    # 2. Long wet stringy black hair draping over shoulders & chest sides (face clear!)
+    eye_z = 0.5 * (eye_l.z + eye_r.z)
+    crown_z = float(verts[np.unique(faces[masks["head"]])][:, 2].max())
+
+    def m_scalp(c: np.ndarray) -> bool:
+        fwd = (Vector((float(c[0]), float(c[1]), 0.0)) - Vector((head_pos.x, head_pos.y, 0.0))).dot(facing)
+        lat = abs(float(c[0]) - head_pos.x)
+        return (c[2] >= eye_z + 0.042 and fwd <= 0.062) or (c[2] >= eye_z - 0.02 and fwd <= 0.008 and lat >= 0.055) or (c[2] >= eye_z - 0.07 and fwd <= -0.025)
+
+    m_cards: list[tuple[float, float, float, float, float]] = []
+    # Long wet side/chest framing strands keeping center face clear
+    for yaw_o in (-2.45, -2.10, -1.75, 2.45, 2.10, 1.75):
+        m_cards.append((yaw_o, crown_z - 0.015, 0.42, 0.040, 0.025))
+    # Dense long wet back hair draping down upper back & shoulders
+    for i in range(18):
+        ang = -1.65 + (i / 17.0) * 3.30
+        m_cards.append((ang, crown_z - 0.018, 0.44, 0.046, 0.032))
+
+    hair_obj = _build_layered_hair(
+        name, arm_obj, body_obj, data, facing, preview_dir, (18, 20, 24), m_scalp, m_cards, seed=666
+    )
+    created_objs.append(hair_obj)
+
+    # 3. Cull only torso skin inside slip dress bodice; keep arms, hands, lower legs, bare feet, neck, head!
+    _cull_and_decimate_body(
+        body_obj,
+        data,
+        facing,
+        lambda fi, c: bool(
+            f_head_eyes[fi]
+            or f_arm[fi]
+            or f_hand[fi]
+            or f_foot[fi]
+            or (c[2] <= knee_z + 0.08)
+            or (c[2] >= chest_z + 0.07)
+        ),
+        keep_feet_detail=True,
+        body_ratio=0.40,
+    )
+
+    all_objs = [body_obj] + created_objs
+    tot = count_total_triangles(all_objs)
+    if tot > 7800:
+        sr = max(0.55, 7400.0 / tot)
+        _decimate_obj(dress_obj, sr)
+    return all_objs
+
+
+def build_character_wardrobe_and_hair(
+    name: str,
+    arm_obj: bpy.types.Object,
+    body_obj: bpy.types.Object,
+    data: dict[str, Any],
+    facing: Vector,
+    preview_dir: Path,
+) -> list[bpy.types.Object]:
+    cid = name.lower()
+    if cid == "sato":
+        return build_sato_wardrobe_and_hair(name, arm_obj, body_obj, data, facing, preview_dir)
+    if cid == "haruto":
+        return build_haruto_wardrobe_and_hair(name, arm_obj, body_obj, data, facing, preview_dir)
+    if cid == "emi":
+        return build_emi_wardrobe_and_hair(name, arm_obj, body_obj, data, facing, preview_dir)
+    if cid == "daiki":
+        return build_daiki_wardrobe_and_hair(name, arm_obj, body_obj, data, facing, preview_dir)
+    if cid == "mio":
+        return build_mio_wardrobe_and_hair(name, arm_obj, body_obj, data, facing, preview_dir)
+    raise ValueError(f"Unsupported character wardrobe: {name}")
+
+
 def _unwrap_into_tile(
     obj: bpy.types.Object,
     tile_uv: tuple[float, float, float, float],
     keep_existing_uv: bool = False,
     only_material_idx: int | None = None,
 ) -> None:
-    """Unwrap an object (or material subset) and affine-fit its UVs cleanly into (u0, v0, u1, v1)."""
+    """Pure-Python context-free UV layout (no bpy.ops.uv UI editor dependency) into (u0, v0, u1, v1)."""
     mesh = obj.data
     if "UVMap" not in mesh.uv_layers:
         mesh.uv_layers.new(name="UVMap")
-    mesh.uv_layers.active = mesh.uv_layers["UVMap"]
+    uv_layer = mesh.uv_layers["UVMap"]
+    mesh.uv_layers.active = uv_layer
+    uv_data = uv_layer.data
 
-    bpy.ops.object.select_all(action="DESELECT")
-    obj.select_set(True)
-    bpy.context.view_layer.objects.active = obj
-
-    if not keep_existing_uv:
-        if only_material_idx is not None:
-            for p in mesh.polygons:
-                p.select = (p.material_index == only_material_idx)
-        bpy.ops.object.mode_set(mode="EDIT")
-        if only_material_idx is None:
-            bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.015)
-        bpy.ops.object.mode_set(mode="OBJECT")
-    else:
-        bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.mesh.select_all(action="SELECT")
-        bpy.ops.uv.select_all(action="SELECT")
-        bpy.ops.uv.pack_islands(margin=0.018)
-        bpy.ops.object.mode_set(mode="OBJECT")
-
-    uv_data = mesh.uv_layers.active.data
-    sel_loops: list[int] = []
-    for p in mesh.polygons:
-        if only_material_idx is not None and p.material_index != only_material_idx:
-            continue
-        for li in p.loop_indices:
-            sel_loops.append(li)
-    if not sel_loops:
+    polys = [
+        p for p in mesh.polygons
+        if (only_material_idx is None or p.material_index == only_material_idx)
+    ]
+    if not polys:
         return
-
-    coords = np.array([[uv_data[li].uv[0], uv_data[li].uv[1]] for li in sel_loops], dtype=np.float32)
-    umin, vmin = coords.min(axis=0)
-    umax, vmax = coords.max(axis=0)
-    du = max(1e-5, float(umax - umin))
-    dv = max(1e-5, float(vmax - vmin))
 
     u0, v0, u1, v1 = tile_uv
     tw, th = (u1 - u0), (v1 - v0)
-    for li, (u, v) in zip(sel_loops, coords):
-        nu = u0 + ((float(u) - float(umin)) / du) * tw
-        nv = v0 + ((float(v) - float(vmin)) / dv) * th
-        uv_data[li].uv = (nu, nv)
+
+    if keep_existing_uv:
+        sel_loops = [li for p in polys for li in p.loop_indices]
+        coords = np.array([[uv_data[li].uv[0], uv_data[li].uv[1]] for li in sel_loops], dtype=np.float32)
+        umin, vmin = coords.min(axis=0)
+        umax, vmax = coords.max(axis=0)
+        du = max(1e-5, float(umax - umin))
+        dv = max(1e-5, float(vmax - vmin))
+        for li, (u, v) in zip(sel_loops, coords):
+            nu = u0 + ((float(u) - float(umin)) / du) * tw
+            nv = v0 + ((float(v) - float(vmin)) / dv) * th
+            uv_data[li].uv = (nu, nv)
+        return
+
+    # 6-direction normal-bucket box projection arranged in a 3x2 sub-grid inside tile_uv
+    verts_m = mesh.vertices
+    buckets: list[list[bpy.types.MeshPolygon]] = [[] for _ in range(6)]
+    for p in polys:
+        n = p.normal
+        ax, ay, az = abs(n.x), abs(n.y), abs(n.z)
+        if ay >= ax and ay >= az:
+            b_idx = 0 if n.y >= 0.0 else 1  # Back (+Y), Front (-Y)
+        elif ax >= az:
+            b_idx = 2 if n.x >= 0.0 else 3  # Left (+X), Right (-X)
+        else:
+            b_idx = 4 if n.z >= 0.0 else 5  # Top (+Z), Bottom (-Z)
+        buckets[b_idx].append(p)
+
+    # Projection axis pairs per bucket: (2D horizontal coord, 2D vertical coord)
+    def proj_2d(co: Vector, b_idx: int) -> tuple[float, float]:
+        if b_idx == 0:
+            return (co.x, co.z)
+        elif b_idx == 1:
+            return (-co.x, co.z)
+        elif b_idx == 2:
+            return (co.y, co.z)
+        elif b_idx == 3:
+            return (-co.y, co.z)
+        elif b_idx == 4:
+            return (co.x, co.y)
+        return (co.x, -co.y)
+
+    cols, rows = 3, 2
+    cw = tw / cols
+    ch = th / rows
+    pad_u = cw * 0.045
+    pad_v = ch * 0.045
+
+    for b_idx, b_polys in enumerate(buckets):
+        if not b_polys:
+            continue
+        gx = b_idx % cols
+        gy = b_idx // cols
+        cu0 = u0 + gx * cw + pad_u
+        cv0 = v0 + gy * ch + pad_v
+        cu1 = u0 + (gx + 1) * cw - pad_u
+        cv1 = v0 + (gy + 1) * ch - pad_v
+        ctw = max(1e-5, cu1 - cu0)
+        cth = max(1e-5, cv1 - cv0)
+
+        pts = []
+        loop_refs = []
+        for p in b_polys:
+            for li in p.loop_indices:
+                vi = mesh.loops[li].vertex_index
+                px, py = proj_2d(verts_m[vi].co, b_idx)
+                pts.append((px, py))
+                loop_refs.append(li)
+        arr = np.array(pts, dtype=np.float32)
+        pmin_x, pmin_y = float(arr[:, 0].min()), float(arr[:, 1].min())
+        pmax_x, pmax_y = float(arr[:, 0].max()), float(arr[:, 1].max())
+        pdx = max(1e-5, pmax_x - pmin_x)
+        pdy = max(1e-5, pmax_y - pmin_y)
+        for li, (px, py) in zip(loop_refs, arr):
+            uv_data[li].uv = (
+                cu0 + ((float(px) - pmin_x) / pdx) * ctw,
+                cv0 + ((float(py) - pmin_y) / pdy) * cth,
+            )
 
 
-def _analyze_front_reference(ref_path: Path) -> dict[str, Any]:
-    """Segment foreground, bleed colors outward cleanly, and locate body/limb landmarks in 2D image space."""
-    bgr = cv2.imread(str(ref_path), cv2.IMREAD_COLOR)
-    if bgr is None:
-        raise FileNotFoundError(f"Could not read reference image: {ref_path}")
-    rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB).astype(np.float32)
+def _segment_single_view(
+    rgb: np.ndarray,
+    view_kind: str = "front",
+    crotch_ratio_hint: float | None = None,
+) -> dict[str, Any]:
+    """Segment foreground, bleed colors outward cleanly, and locate 2D anatomical landmarks for front/side/back."""
     h, w = rgb.shape[:2]
 
-    # Sample background studio grey from border strips
     borders = np.concatenate([
         rgb[:16, :, :].reshape(-1, 3),
         rgb[:, :16, :].reshape(-1, 3),
@@ -1034,9 +2167,8 @@ def _analyze_front_reference(ref_path: Path) -> dict[str, Any]:
     ], axis=0)
     bg_rgb = np.median(borders, axis=0)
     dist = np.linalg.norm(rgb - bg_rgb[None, None, :], axis=2)
-    raw_fg = (dist > 16.0).astype(np.uint8)
+    raw_fg = (dist > 15.0).astype(np.uint8)
 
-    # Largest connected component = full character silhouette
     num_cc, labels, stats, _ = cv2.connectedComponentsWithStats(raw_fg, connectivity=8)
     if num_cc > 1:
         best_id = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
@@ -1044,15 +2176,14 @@ def _analyze_front_reference(ref_path: Path) -> dict[str, Any]:
     else:
         fg = raw_fg
 
-    # Core foreground eroded 2px prevents studio background bleed; dilate RGB outward by 14px for clean borders
+    # Erode 2px to avoid background halo, then dilate outward 18px into empty background pixels
     kernel3 = np.ones((3, 3), np.uint8)
     core_fg = cv2.erode(fg, kernel3, iterations=2)
     filled = rgb.copy()
     valid = core_fg > 0
-    for _ in range(14):
+    for _ in range(18):
         if valid.all():
             break
-        # 3x3 average of currently valid neighbors into invalid frontier pixels
         v_f = valid.astype(np.float32)
         num = cv2.boxFilter(filled * v_f[:, :, None], ddepth=-1, ksize=(3, 3), normalize=False)
         den = cv2.boxFilter(v_f, ddepth=-1, ksize=(3, 3), normalize=False)
@@ -1061,62 +2192,68 @@ def _analyze_front_reference(ref_path: Path) -> dict[str, Any]:
         valid = valid | grow
 
     ys, xs = np.where(fg > 0)
+    if len(ys) == 0:
+        raise ValueError(f"Empty foreground silhouette detected in {view_kind} reference")
     y_crown = float(ys.min())
     y_feet = float(ys.max())
     body_h = max(100.0, y_feet - y_crown)
 
-    # Torso centerline & widths
-    waist_y0 = int(y_crown + body_h * 0.34)
-    waist_y1 = int(y_crown + body_h * 0.44)
-    mid_band_xs = np.where(fg[waist_y0:waist_y1] > 0)[1]
+    # Centerline: for side view, use thigh/pelvis midline so backpack protrusion doesn't pull centerline back!
+    if view_kind == "side":
+        leg_y0, leg_y1 = int(y_crown + body_h * 0.54), int(y_crown + body_h * 0.78)
+        mid_band_xs = np.where(fg[leg_y0:leg_y1] > 0)[1]
+    else:
+        waist_y0 = int(y_crown + body_h * 0.34)
+        waist_y1 = int(y_crown + body_h * 0.44)
+        mid_band_xs = np.where(fg[waist_y0:waist_y1] > 0)[1]
     img_cx = float(np.median(mid_band_xs)) if len(mid_band_xs) else w * 0.5
 
-    # Neck pinch (narrowest silhouette width between y_crown+12% and y_crown+22%)
+    # Neck pinch (narrowest silhouette row between 13% and 22% down from crown)
     neck_y0, neck_y1 = int(y_crown + body_h * 0.13), int(y_crown + body_h * 0.22)
     y_neck = float(neck_y0 + neck_y1) * 0.5
     min_nw = 1e9
     for ry in range(neck_y0, neck_y1):
         rxs = np.where(fg[ry] > 0)[0]
-        if len(rxs) > 10:
+        if len(rxs) > 8:
             span = float(rxs[-1] - rxs[0])
             if span < min_nw:
                 min_nw = span
                 y_neck = float(ry)
 
-    # Crotch gap (first row below y_crown+46% where center column drops out)
-    y_crotch = y_crown + body_h * 0.52
-    c_x0, c_x1 = max(0, int(img_cx - 4)), min(w, int(img_cx + 5))
-    for ry in range(int(y_crown + body_h * 0.45), int(y_crown + body_h * 0.62)):
-        if np.mean(fg[ry, c_x0:c_x1]) < 0.25:
-            y_crotch = float(ry)
-            break
+    # Crotch gap (front/back have leg separation; side uses hint)
+    if crotch_ratio_hint is not None:
+        y_crotch = y_crown + body_h * crotch_ratio_hint
+    else:
+        y_crotch = y_crown + body_h * 0.51
+        c_x0, c_x1 = max(0, int(img_cx - 4)), min(w, int(img_cx + 5))
+        for ry in range(int(y_crown + body_h * 0.44), int(y_crown + body_h * 0.62)):
+            if np.mean(fg[ry, c_x0:c_x1]) < 0.25:
+                y_crotch = float(ry)
+                break
 
-    # Head half-width at eye height & torso half-width at chest
     eye_row = int(y_crown + (y_neck - y_crown) * 0.48)
     eye_xs = np.where(fg[eye_row] > 0)[0]
     ref_head_hw = float(eye_xs[-1] - eye_xs[0]) * 0.5 if len(eye_xs) > 10 else body_h * 0.055
 
-    chest_row = int(y_neck + (y_crotch - y_neck) * 0.36)
-    # Estimate central torso half-width by walking outward from img_cx until background/arm gap or ~15% body_h
+    waist_scan_y = int(y_crown + body_h * 0.36)
     max_scan = int(body_h * 0.15)
     l_hw = max_scan
     for dx in range(1, max_scan):
-        if int(img_cx) - dx >= 0 and fg[waist_y0 + 10, int(img_cx) - dx] == 0:
+        if int(img_cx) - dx >= 0 and fg[waist_scan_y, int(img_cx) - dx] == 0:
             l_hw = dx
             break
     r_hw = max_scan
     for dx in range(1, max_scan):
-        if int(img_cx) + dx < w and fg[waist_y0 + 10, int(img_cx) + dx] == 0:
+        if int(img_cx) + dx < w and fg[waist_scan_y, int(img_cx) + dx] == 0:
             r_hw = dx
             break
-    ref_torso_hw = max(body_h * 0.085, 0.5 * (l_hw + r_hw))
+    ref_torso_hw = max(body_h * 0.082, 0.5 * (l_hw + r_hw))
 
-    # 2D arm line detection (Screen Left = Right Arm, Screen Right = Left Arm)
+    # 2D arm line detection (Screen Left vs Screen Right)
     arm_y0, arm_y1 = int(y_crown + body_h * 0.24), int(y_crown + body_h * 0.66)
     arm_slice = fg[arm_y0:arm_y1]
     ay, ax = np.where(arm_slice > 0)
     ay = ay + arm_y0
-    # Leftmost & rightmost extreme clusters correspond to fingertips
     r_mask = ax < (img_cx - ref_torso_hw * 1.15)
     l_mask = ax > (img_cx + ref_torso_hw * 1.15)
 
@@ -1124,19 +2261,18 @@ def _analyze_front_reference(ref_path: Path) -> dict[str, Any]:
         sh_x = img_cx + side_sign * ref_torso_hw * 0.92
         sh_y = y_neck + (y_crotch - y_neck) * 0.16
         if mask_pts.sum() < 20:
-            return (sh_x, sh_y), (sh_x + side_sign * body_h * 0.14, sh_y + body_h * 0.34)
+            return (sh_x, sh_y), (sh_x + side_sign * body_h * 0.12, sh_y + body_h * 0.34)
         pts_x = ax[mask_pts].astype(np.float32)
         pts_y = ay[mask_pts].astype(np.float32)
-        # Fingertips are lowest-highest-outward extreme points
         score = pts_y + side_sign * pts_x * 0.85
         top_k = np.argsort(score)[-max(15, len(score) // 18):]
         return (sh_x, sh_y), (float(np.median(pts_x[top_k])), float(np.median(pts_y[top_k])))
 
-    sh_r_2d, hand_r_2d = arm_endpoints(r_mask, -1.0)
-    sh_l_2d, hand_l_2d = arm_endpoints(l_mask, +1.0)
+    # Screen Left = arm_neg (-1), Screen Right = arm_pos (+1)
+    sh_neg_2d, hand_neg_2d = arm_endpoints(r_mask, -1.0)
+    sh_pos_2d, hand_pos_2d = arm_endpoints(l_mask, +1.0)
 
-    # Sample photographic material patches for seamless back/side infill
-    def sample_patch(yc: float, xc: float, half: int = 24) -> tuple[np.ndarray, np.ndarray]:
+    def sample_patch(yc: float, xc: float, half: int = 20) -> tuple[np.ndarray, np.ndarray]:
         y0 = max(0, min(h - half * 2, int(yc - half)))
         x0 = max(0, min(w - half * 2, int(xc - half)))
         patch = filled[y0 : y0 + half * 2, x0 : x0 + half * 2]
@@ -1145,22 +2281,16 @@ def _analyze_front_reference(ref_path: Path) -> dict[str, Any]:
         base = np.median(patch.reshape(-1, 3), axis=0)
         return base, detail
 
-    # Cheek skin base + cheek detail
     cheek_y = y_crown + (y_neck - y_crown) * 0.62
-    skin_base, skin_detail = sample_patch(cheek_y, img_cx - ref_head_hw * 0.32, half=14)
-    # Hair RGB from upper hairline
+    skin_base, skin_detail = sample_patch(cheek_y, img_cx - ref_head_hw * 0.32, half=12)
     hair_y = int(y_crown + max(6.0, (y_neck - y_crown) * 0.08))
     hair_base, _ = sample_patch(hair_y, img_cx, half=10)
-    # Cardigan knit patch (mid-left chest)
-    card_y = y_neck + (y_crotch - y_neck) * 0.45
-    card_base, card_detail = sample_patch(card_y, img_cx - ref_torso_hw * 0.55, half=24)
-    # Trouser fabric patch (mid-thigh)
+    outer_y = y_neck + (y_crotch - y_neck) * 0.45
+    outer_base, outer_detail = sample_patch(outer_y, img_cx - ref_torso_hw * 0.55, half=22)
     tr_y = y_crotch + (y_feet - y_crotch) * 0.28
-    tr_base, tr_detail = sample_patch(tr_y, img_cx - ref_torso_hw * 0.42, half=24)
-    # Shirt base (front collar chest center)
-    sh_y = y_neck + (y_crotch - y_neck) * 0.14
+    tr_base, tr_detail = sample_patch(tr_y, img_cx - ref_torso_hw * 0.42, half=22)
+    sh_y = y_neck + (y_crotch - y_neck) * 0.16
     shirt_base, shirt_detail = sample_patch(sh_y, img_cx, half=14)
-    # Slipper suede patch
     sl_y = y_feet - body_h * 0.03
     sl_base, sl_detail = sample_patch(sl_y, img_cx - ref_torso_hw * 0.52, half=12)
 
@@ -1172,18 +2302,19 @@ def _analyze_front_reference(ref_path: Path) -> dict[str, Any]:
         "y_neck": y_neck,
         "y_crotch": y_crotch,
         "y_feet": y_feet,
+        "body_h": body_h,
         "img_cx": img_cx,
         "ref_head_hw": ref_head_hw,
         "ref_torso_hw": ref_torso_hw,
-        "sh_l_2d": np.array(sh_l_2d, dtype=np.float32),
-        "hand_l_2d": np.array(hand_l_2d, dtype=np.float32),
-        "sh_r_2d": np.array(sh_r_2d, dtype=np.float32),
-        "hand_r_2d": np.array(hand_r_2d, dtype=np.float32),
+        "sh_pos_2d": np.array(sh_pos_2d, dtype=np.float32),
+        "hand_pos_2d": np.array(hand_pos_2d, dtype=np.float32),
+        "sh_neg_2d": np.array(sh_neg_2d, dtype=np.float32),
+        "hand_neg_2d": np.array(hand_neg_2d, dtype=np.float32),
         "skin_base": skin_base,
         "skin_detail": skin_detail,
         "hair_base": hair_base,
-        "card_base": card_base,
-        "card_detail": card_detail,
+        "outer_base": outer_base,
+        "outer_detail": outer_detail,
         "tr_base": tr_base,
         "tr_detail": tr_detail,
         "shirt_base": shirt_base,
@@ -1193,30 +2324,73 @@ def _analyze_front_reference(ref_path: Path) -> dict[str, Any]:
     }
 
 
+def _analyze_character_references(spec: dict[str, Any]) -> dict[str, Any]:
+    """Load single front reference or 3-panel turnaround sheet (Front | Side | Back)."""
+    refs = spec.get("references", [])
+    if isinstance(refs, list):
+        front_rel = refs[0] if refs else None
+        sheet_rel = None
+    elif isinstance(refs, dict):
+        front_rel = refs.get("front")
+        sheet_rel = refs.get("sheet")
+    else:
+        front_rel, sheet_rel = None, None
+
+    if not front_rel and not sheet_rel:
+        raise FileNotFoundError(f"No reference image listed in spec for {spec.get('id', '?')}")
+
+    def load_rgb(rel_path: str) -> np.ndarray:
+        p = REPO_ROOT / rel_path
+        bgr = cv2.imread(str(p), cv2.IMREAD_COLOR)
+        if bgr is None:
+            raise FileNotFoundError(f"Could not read reference image: {p}")
+        return cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB).astype(np.float32)
+
+    if sheet_rel:
+        sheet_rgb = load_rgb(sheet_rel)
+        sw = sheet_rgb.shape[1]
+        t1 = sw // 3
+        t2 = (2 * sw) // 3
+        front_panel = _segment_single_view(sheet_rgb[:, :t1], view_kind="front")
+        crotch_ratio = (front_panel["y_crotch"] - front_panel["y_crown"]) / max(1.0, front_panel["body_h"])
+        side_panel = _segment_single_view(sheet_rgb[:, t1:t2], view_kind="side", crotch_ratio_hint=crotch_ratio)
+        back_panel = _segment_single_view(sheet_rgb[:, t2:], view_kind="back", crotch_ratio_hint=crotch_ratio)
+        if front_rel:
+            front_hi = _segment_single_view(load_rgb(front_rel), view_kind="front")
+            # Keep high-res solo portrait front face/garment if available, while turnaround stays synced
+            front_view = front_hi
+        else:
+            front_view = front_panel
+        return {"front": front_view, "side": side_panel, "back": back_panel}
+
+    assert front_rel is not None
+    return {"front": _segment_single_view(load_rgb(front_rel), view_kind="front"), "side": None, "back": None}
+
+
 def _draw_hair_strip_in_atlas(
     atlas: np.ndarray,
     hair_rgb: np.ndarray,
     rect_uv: tuple[float, float, float, float],
+    seed: int = 77,
 ) -> None:
-    """Paint high-detail silver-grey combed hair strand alpha cutout into dedicated top strip of 1024 atlas."""
+    """Paint high-detail combed hair strand alpha cutout into dedicated top strip of 1024 atlas."""
     ah, aw = atlas.shape[:2]
     u0, v0, u1, v1 = rect_uv
     px0 = max(0, int(round(u0 * (aw - 1))))
     px1 = min(aw, int(round(u1 * (aw - 1))) + 1)
-    # Remember PNG y=0 is top (v=1.0)
     py0 = max(0, int(round((1.0 - v1) * (ah - 1))))
     py1 = min(ah, int(round((1.0 - v0) * (ah - 1))) + 1)
     tw, th = max(8, px1 - px0), max(8, py1 - py0)
 
     strip = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
     draw = ImageDraw.Draw(strip)
-    rng = np.random.default_rng(77)
-    r0, g0, b0 = int(hair_rgb[0]), int(hair_rgb[1]), int(hair_rgb[2])
+    rng = np.random.default_rng(seed)
+    r0, g0, b0 = float(hair_rgb[0]), float(hair_rgb[1]), float(hair_rgb[2])
 
-    for _ in range(360):
-        x_start = int(rng.uniform(12, tw - 12))
+    for _ in range(380):
+        x_start = int(rng.uniform(10, tw - 10))
         sway = float(rng.uniform(-16.0, 16.0))
-        shade = float(rng.uniform(0.72, 1.32))
+        shade = float(rng.uniform(0.70, 1.38))
         cr = max(0, min(255, int(r0 * shade)))
         cg = max(0, min(255, int(g0 * shade)))
         cb = max(0, min(255, int(b0 * shade)))
@@ -1247,31 +2421,33 @@ def bake_reference_atlas_1024(
     facing: Vector,
     preview_dir: Path,
 ) -> Path:
-    """Project reference image(s) with normal weighting + back infill into one 1024x1024 RGBA atlas."""
-    refs = spec.get("references", [])
-    front_rel = refs[0] if isinstance(refs, list) and refs else (refs.get("front") if isinstance(refs, dict) else None)
-    if not front_rel:
-        raise FileNotFoundError(f"No reference image listed in spec for {character}")
-    ref_path = REPO_ROOT / front_rel
-    ref = _analyze_front_reference(ref_path)
+    """Project reference image(s) (front or 3-view sheet) blended by surface normal into one 1024x1024 RGBA atlas."""
+    cid = character.lower()
+    refs_bundle = _analyze_character_references(spec)
+    front_ref = refs_bundle["front"]
+    side_ref = refs_bundle["side"]
+    back_ref = refs_bundle["back"]
 
-    # 1. Assign non-overlapping UV atlas tiles across all parts (single 1024x1024 layout!)
+    # 1. Assign non-overlapping UV atlas tiles across all possible garment & body parts (single 1024x1024 layout!)
     tile_map = {
-        f"{character}_Body": ((0.01, 0.01, 0.55, 0.55), True),
-        f"{character}_Cardigan": ((0.56, 0.01, 0.99, 0.55), False),
-        f"{character}_Trousers": ((0.01, 0.56, 0.45, 0.805), False),
-        f"{character}_Shirt": ((0.46, 0.56, 0.72, 0.805), False),
-        f"{character}_Slippers": ((0.73, 0.56, 0.86, 0.68), False),
-        f"{character}_Socks": ((0.87, 0.56, 0.99, 0.68), False),
-        f"{character}_Glasses": ((0.73, 0.69, 0.85, 0.805), False),
+        f"{character}_Body": ((0.01, 0.01, 0.49, 0.49), True),
+        f"{character}_Trousers": ((0.01, 0.51, 0.36, 0.805), False),
+        f"{character}_Socks": ((0.37, 0.66, 0.49, 0.805), False),
+        f"{character}_Cardigan": ((0.51, 0.01, 0.99, 0.42), False),
+        f"{character}_Coat": ((0.51, 0.01, 0.99, 0.42), False),
+        f"{character}_Dress": ((0.51, 0.01, 0.99, 0.42), False),
+        f"{character}_Shirt": ((0.51, 0.44, 0.77, 0.805), False),
+        f"{character}_Hoodie": ((0.51, 0.44, 0.77, 0.805), False),
+        f"{character}_Backpack": ((0.79, 0.44, 0.99, 0.63), False),
+        f"{character}_Slippers": ((0.79, 0.65, 0.99, 0.805), False),
+        f"{character}_Shoes": ((0.79, 0.65, 0.99, 0.805), False),
     }
-    hair_cap_tile = (0.86, 0.69, 0.99, 0.805)
+    hair_cap_tile = (0.37, 0.51, 0.49, 0.65)
     hair_cards_tile = (0.01, 0.82, 0.99, 0.99)
 
     for obj in mesh_objs:
         if obj.name == f"{character}_Hair":
             _unwrap_into_tile(obj, hair_cap_tile, keep_existing_uv=False, only_material_idx=0)
-            # Remap HairCards (mat idx 1) preserving rectangular strand UVs into hair_cards_tile
             uv_data = obj.data.uv_layers["UVMap"].data
             u0, v0, u1, v1 = hair_cards_tile
             for p in obj.data.polygons:
@@ -1284,7 +2460,7 @@ def bake_reference_atlas_1024(
             rect, keep_uv = tile_map[obj.name]
             _unwrap_into_tile(obj, rect, keep_existing_uv=keep_uv)
 
-    # 2. Measure 3D landmarks for exact anatomical projection
+    # 2. Measure 3D anatomical landmarks for projection
     verts_all = data["verts"]
     bone_labels = data["bone_labels"]
     heads = data["bone_heads"]
@@ -1302,49 +2478,64 @@ def bake_reference_atlas_1024(
     eye_l_3d = bh("eye.L")
     eye_r_3d = bh("eye.R")
 
-    # Mesh head & torso half-widths
     head_verts = verts_all[verts_all[:, 2] >= neck_z + 0.02]
-    mesh_head_hw = max(0.065, float(np.percentile(np.abs(head_verts[:, 0]), 96)))
-    torso_verts = verts_all[(verts_all[:, 2] >= crotch_z + 0.05) & (verts_all[:, 2] <= bh("spine03")[2]) & (np.abs(verts_all[:, 0]) < 0.24)]
-    mesh_torso_hw = max(0.12, float(np.percentile(np.abs(torso_verts[:, 0]), 95))) if len(torso_verts) else 0.16
+    mesh_head_hw = max(0.062, float(np.percentile(np.abs(head_verts[:, 0]), 96)))
+    torso_verts = verts_all[
+        (verts_all[:, 2] >= crotch_z + 0.05)
+        & (verts_all[:, 2] <= bh("spine03")[2])
+        & (np.abs(verts_all[:, 0]) < 0.24)
+    ]
+    mesh_torso_hw = max(0.115, float(np.percentile(np.abs(torso_verts[:, 0]), 95))) if len(torso_verts) else 0.155
 
-    # 3D arm frame (Shoulder -> Fingertip)
     sh_l_3d = bh("upperarm01.L")
     sh_r_3d = bh("upperarm01.R")
     hand_l_verts = verts_all[verts_all[:, 0] > 0.25]
     hand_r_verts = verts_all[verts_all[:, 0] < -0.25]
     tip_l_3d = hand_l_verts[np.argmax(np.linalg.norm(hand_l_verts - sh_l_3d[None, :], axis=1))] if len(hand_l_verts) else bt("wrist.L")
-    tip_r_3d = hand_r_3d[np.argmax(np.linalg.norm(hand_r_verts - sh_r_3d[None, :], axis=1))] if len(hand_r_verts) else bt("wrist.R")
+    tip_r_3d = hand_r_verts[np.argmax(np.linalg.norm(hand_r_verts - sh_r_3d[None, :], axis=1))] if len(hand_r_verts) else bt("wrist.R")
 
-    scale_head_x = ref["ref_head_hw"] / mesh_head_hw
-    scale_body_x = ref["ref_torso_hw"] / mesh_torso_hw
     cx_3d = float((verts_all[:, 0].min() + verts_all[:, 0].max()) * 0.5)
-    face_vec = np.array([facing.x, facing.y, facing.z], dtype=np.float32)
+    cy_3d = float((verts_all[:, 1].min() + verts_all[:, 1].max()) * 0.5)
+    center_3d = np.array([cx_3d, cy_3d, 0.0], dtype=np.float32)
 
-    # 3. Rasterize every opaque UV triangle into 1024x1024 RGBA atlas buffer
+    right_v = Vector((0.0, 0.0, 1.0)).cross(facing).normalized()
+    face_vec = np.array([facing.x, facing.y, facing.z], dtype=np.float32)
+    right_vec = np.array([right_v.x, right_v.y, right_v.z], dtype=np.float32)
+
+    scale_head_x = front_ref["ref_head_hw"] / mesh_head_hw
+    scale_body_x = front_ref["ref_torso_hw"] / mesh_torso_hw
+    iso_side = (side_ref["body_h"] / max(0.5, height_3d)) if side_ref is not None else 1.0
+    iso_back = (back_ref["body_h"] / max(0.5, height_3d)) if back_ref is not None else 1.0
+    scale_back_x = (back_ref["ref_torso_hw"] / mesh_torso_hw) if back_ref is not None else 1.0
+    scale_back_x = float(np.clip(scale_back_x, iso_back * 0.85, iso_back * 1.25)) if back_ref is not None else 1.0
+
+    hair_rgb = np.array(spec.get("hair_rgb", front_ref["hair_base"]), dtype=np.float32)
+    iris_rgb = np.array(spec.get("iris_rgb", [50.0, 34.0, 25.0]), dtype=np.float32)
+
     S = 1024
     atlas = np.zeros((S, S, 4), dtype=np.uint8)
     hit_mask = np.zeros((S, S), dtype=bool)
-    ref_rgb = ref["rgb"]
-    rh, rw = ref["h"], ref["w"]
 
-    def z_to_ref_y(z: np.ndarray) -> np.ndarray:
+    def z_to_ref_y(ref_v: dict[str, Any], z: np.ndarray) -> np.ndarray:
         return np.interp(
             z,
             [0.0, crotch_z, neck_z, height_3d],
-            [ref["y_feet"], ref["y_crotch"], ref["y_neck"], ref["y_crown"]],
+            [ref_v["y_feet"], ref_v["y_crotch"], ref_v["y_neck"], ref_v["y_crown"]],
         )
 
-    def sample_bilinear(px: np.ndarray, py: np.ndarray) -> np.ndarray:
+    def sample_bilinear(ref_v: dict[str, Any], px: np.ndarray, py: np.ndarray) -> np.ndarray:
+        rw, rh = ref_v["w"], ref_v["h"]
+        rgb_v = ref_v["rgb"]
         x0 = np.clip(np.floor(px).astype(np.int32), 0, rw - 2)
         y0 = np.clip(np.floor(py).astype(np.int32), 0, rh - 2)
         fx = np.clip(px - x0, 0.0, 1.0)[:, None]
         fy = np.clip(py - y0, 0.0, 1.0)[:, None]
-        c00 = ref_rgb[y0, x0]
-        c10 = ref_rgb[y0, x0 + 1]
-        c01 = ref_rgb[y0 + 1, x0]
-        c11 = ref_rgb[y0 + 1, x0 + 1]
-        return (c00 * (1 - fx) * (1 - fy) + c10 * fx * (1 - fy) + c01 * (1 - fx) * fy + c11 * fx * fy)
+        return (
+            rgb_v[y0, x0] * (1 - fx) * (1 - fy)
+            + rgb_v[y0, x0 + 1] * fx * (1 - fy)
+            + rgb_v[y0 + 1, x0] * (1 - fx) * fy
+            + rgb_v[y0 + 1, x0 + 1] * fx * fy
+        )
 
     def tile_detail(detail_patch: np.ndarray, px: np.ndarray, py: np.ndarray) -> np.ndarray:
         dh, dw = detail_patch.shape[:2]
@@ -1352,75 +2543,56 @@ def bake_reference_atlas_1024(
         iy = np.mod(np.round(py).astype(np.int32), dh)
         return detail_patch[iy, ix]
 
-    def shade_texels(P: np.ndarray, N: np.ndarray, part: str, u_arr: np.ndarray, v_arr: np.ndarray) -> np.ndarray:
-        n_len = np.maximum(1e-6, np.linalg.norm(N, axis=1, keepdims=True))
-        Nn = N / n_len
-        dot_f = np.sum(Nn * face_vec[None, :], axis=1)
-        w_front = np.clip((dot_f + 0.08) / 0.42, 0.0, 1.0)
-        w_front = w_front * w_front * (3.0 - 2.0 * w_front)
+    def project_front_or_back(
+        ref_v: dict[str, Any],
+        P: np.ndarray,
+        mirror_x: bool,
+        head_scale_x: float,
+        body_scale_x: float,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        lat_sign = -1.0 if mirror_x else 1.0
+        lat_x = ((P - center_3d[None, :]) @ right_vec) * lat_sign
+        py = z_to_ref_y(ref_v, P[:, 2])
+        sx = np.where(P[:, 2] >= neck_z, head_scale_x, body_scale_x)
+        px = ref_v["img_cx"] + lat_x * sx
 
-        if part == "eye":
-            # Crisp realistic brown iris, pupil, catchlight, and soft off-white sclera
-            is_left = P[:, 0] > cx_3d
-            ec = np.where(is_left[:, None], eye_l_3d[None, :], eye_r_3d[None, :])
-            dx = P[:, 0] - ec[:, 0]
-            dz = P[:, 2] - ec[:, 2]
-            r = np.sqrt(dx * dx + dz * dz)
-            col = np.full((len(P), 3), [224.0, 218.0, 212.0], dtype=np.float32)
-            # Soft ambient sclera corner shadow
-            col *= np.clip(0.84 + 0.16 * np.maximum(0.0, dot_f), 0.72, 1.0)[:, None]
-            iris = (r < 0.0062) & (dot_f > 0.3)
-            col[iris] = np.array([50.0, 34.0, 25.0], dtype=np.float32)
-            limbal = (r >= 0.0050) & (r < 0.0062) & (dot_f > 0.3)
-            col[limbal] = np.array([28.0, 19.0, 14.0], dtype=np.float32)
-            pupil = (r < 0.0024) & (dot_f > 0.3)
-            col[pupil] = np.array([12.0, 10.0, 10.0], dtype=np.float32)
-            catch = ((dx - 0.0014) ** 2 + (dz - 0.0014) ** 2 < 0.0011 ** 2) & (dot_f > 0.3)
-            col[catch] = np.array([245.0, 242.0, 236.0], dtype=np.float32)
-            return np.clip(col, 0, 255)
-
-        if part == "button":
-            return np.full((len(P), 3), [52.0, 39.0, 30.0], dtype=np.float32)
-
-        if part == "haircap":
-            # Blend subtle scalp gradient into Sato's silver-grey crown RGB
-            py_s = np.clip((u_arr + v_arr) * 40.0, 0, 200)
-            det = tile_detail(ref["card_detail"], py_s, u_arr * 80.0)
-            return np.clip(ref["hair_base"][None, :] * 0.88 + det * 0.35, 0, 255)
-
-        # Compute base body-core projected coordinates first so arms blend continuously from shoulder joint!
-        py = z_to_ref_y(P[:, 2])
-        sx = np.where(P[:, 2] >= neck_z, scale_head_x, scale_body_x)
-        px = ref["img_cx"] + (P[:, 0] - cx_3d) * sx
-
+        sh_l_lat = float(((sh_l_3d - center_3d) @ right_vec) * lat_sign)
+        sh_r_lat = float(((sh_r_3d - center_3d) @ right_vec) * lat_sign)
         sh_l_2d_exact = np.array([
-            ref["img_cx"] + (sh_l_3d[0] - cx_3d) * scale_body_x,
-            float(z_to_ref_y(np.array([sh_l_3d[2]], dtype=np.float32))[0]),
+            ref_v["img_cx"] + sh_l_lat * body_scale_x,
+            float(z_to_ref_y(ref_v, np.array([sh_l_3d[2]], dtype=np.float32))[0]),
         ], dtype=np.float32)
         sh_r_2d_exact = np.array([
-            ref["img_cx"] + (sh_r_3d[0] - cx_3d) * scale_body_x,
-            float(z_to_ref_y(np.array([sh_r_3d[2]], dtype=np.float32))[0]),
+            ref_v["img_cx"] + sh_r_lat * body_scale_x,
+            float(z_to_ref_y(ref_v, np.array([sh_r_3d[2]], dtype=np.float32))[0]),
         ], dtype=np.float32)
 
-        is_l_arm = (P[:, 0] > cx_3d + 0.16) & (P[:, 2] < neck_z - 0.02) & (P[:, 2] > crotch_z - 0.18)
-        is_r_arm = (P[:, 0] < cx_3d - 0.16) & (P[:, 2] < neck_z - 0.02) & (P[:, 2] > crotch_z - 0.18)
+        # Pick left vs right screen-mapped hand endpoints
+        hand_l_2d = ref_v["hand_neg_2d"] if mirror_x else ref_v["hand_pos_2d"]
+        hand_r_2d = ref_v["hand_pos_2d"] if mirror_x else ref_v["hand_neg_2d"]
+
+        raw_lat = (P - center_3d[None, :]) @ right_vec
+        is_l_arm = (raw_lat > 0.155) & (P[:, 2] < neck_z - 0.02) & (P[:, 2] > crotch_z - 0.18)
+        is_r_arm = (raw_lat < -0.155) & (P[:, 2] < neck_z - 0.02) & (P[:, 2] > crotch_z - 0.18)
 
         for arm_mask, sh3, tip3, sh2, tip2 in (
-            (is_l_arm, sh_l_3d, tip_l_3d, sh_l_2d_exact, ref["hand_l_2d"]),
-            (is_r_arm, sh_r_3d, tip_r_3d, sh_r_2d_exact, ref["hand_r_2d"]),
+            (is_l_arm, sh_l_3d, tip_l_3d, sh_l_2d_exact, hand_l_2d),
+            (is_r_arm, sh_r_3d, tip_r_3d, sh_r_2d_exact, hand_r_2d),
         ):
             if not arm_mask.any():
                 continue
             Pa = P[arm_mask]
-            a3 = np.array([tip3[0] - sh3[0], tip3[2] - sh3[2]], dtype=np.float32)
+            sh3_lat = float((sh3 - center_3d) @ right_vec) * lat_sign
+            tip3_lat = float((tip3 - center_3d) @ right_vec) * lat_sign
+            p_lat = ((Pa - center_3d[None, :]) @ right_vec) * lat_sign
+            a3 = np.array([tip3_lat - sh3_lat, tip3[2] - sh3[2]], dtype=np.float32)
             a3_len = max(1e-4, float(np.linalg.norm(a3)))
             u3 = a3 / a3_len
             p3 = np.array([-u3[1], u3[0]], dtype=np.float32)
-            rel = np.stack([Pa[:, 0] - sh3[0], Pa[:, 2] - sh3[2]], axis=1)
+            rel = np.stack([p_lat - sh3_lat, Pa[:, 2] - sh3[2]], axis=1)
             t_along = (rel @ u3) / a3_len
             d_perp = rel @ p3
 
-            # Smooth blend from body_core (t=0 at shoulder) into exact arm-aligned projection (t>=0.20)
             valid_a = t_along > 0.0
             if not valid_a.any():
                 continue
@@ -1428,36 +2600,112 @@ def bake_reference_atlas_1024(
             a2_len = max(1.0, float(np.linalg.norm(a2)))
             u2 = a2 / a2_len
             p2 = np.array([-u2[1], u2[0]], dtype=np.float32)
-            mapped = sh2[None, :] + t_along[:, None] * a2[None, :] + (d_perp * scale_body_x * 0.92)[:, None] * p2[None, :]
+            mapped = sh2[None, :] + t_along[:, None] * a2[None, :] + (d_perp * body_scale_x * 0.92)[:, None] * p2[None, :]
             blend = np.clip(t_along / 0.22, 0.0, 1.0)
             blend = blend * blend * (3.0 - 2.0 * blend)
             px[arm_mask] = np.where(valid_a, (1.0 - blend) * px[arm_mask] + blend * mapped[:, 0], px[arm_mask])
             py[arm_mask] = np.where(valid_a, (1.0 - blend) * py[arm_mask] + blend * mapped[:, 1], py[arm_mask])
 
-        front_col = sample_bilinear(px, py)
+        return px, py
 
-        # Seamless back & hidden-crevice infill from local photographic material patches
-        if part == "skin_head" or part == "skin_hand":
-            back_col = ref["skin_base"][None, :] + tile_detail(ref["skin_detail"], px + 17.0, py) * 0.85
-            # Darken back/side neck & ear hollows gently
+    def shade_texels(P: np.ndarray, N: np.ndarray, part: str, u_arr: np.ndarray, v_arr: np.ndarray) -> np.ndarray:
+        n_len = np.maximum(1e-6, np.linalg.norm(N, axis=1, keepdims=True))
+        Nn = N / n_len
+        dot_f = np.sum(Nn * face_vec[None, :], axis=1)
+        dot_s = np.abs(np.sum(Nn * right_vec[None, :], axis=1))
+
+        if part == "eye":
+            is_left = P[:, 0] > cx_3d
+            ec = np.where(is_left[:, None], eye_l_3d[None, :], eye_r_3d[None, :])
+            dx = P[:, 0] - ec[:, 0]
+            dz = P[:, 2] - ec[:, 2]
+            r = np.sqrt(dx * dx + dz * dz)
+            sclera_col = np.array([186.0, 190.0, 196.0], dtype=np.float32) if cid == "mio" else np.array([224.0, 218.0, 212.0], dtype=np.float32)
+            col = np.broadcast_to(sclera_col, (len(P), 3)).copy()
+            col *= np.clip(0.84 + 0.16 * np.maximum(0.0, dot_f), 0.72, 1.0)[:, None]
+            iris = (r < 0.0062) & (dot_f > 0.3)
+            col[iris] = iris_rgb
+            limbal = (r >= 0.0050) & (r < 0.0062) & (dot_f > 0.3)
+            col[limbal] = iris_rgb * 0.56
+            pupil = (r < 0.0024) & (dot_f > 0.3)
+            col[pupil] = np.array([12.0, 10.0, 10.0], dtype=np.float32)
+            if cid != "mio":
+                catch = ((dx - 0.0014) ** 2 + (dz - 0.0014) ** 2 < 0.0011 ** 2) & (dot_f > 0.3)
+                col[catch] = np.array([245.0, 242.0, 236.0], dtype=np.float32)
+            return np.clip(col, 0, 255)
+
+        if part == "button":
+            bcol = [26.0, 28.0, 32.0] if cid == "haruto" else [52.0, 39.0, 30.0]
+            return np.full((len(P), 3), bcol, dtype=np.float32)
+
+        if part == "badge":
+            # White chest badge with subtle blue printed accent stripe
+            stripe = (v_arr > 0.52) & (v_arr < 0.62)
+            col = np.full((len(P), 3), [232.0, 230.0, 224.0], dtype=np.float32)
+            col[stripe] = np.array([56.0, 82.0, 134.0], dtype=np.float32)
+            return col
+
+        if part == "haircap":
+            py_s = np.clip((u_arr + v_arr) * 40.0, 0, 200)
+            det = tile_detail(front_ref["outer_detail"], py_s, u_arr * 80.0)
+            return np.clip(hair_rgb[None, :] * 0.86 + det * 0.30, 0, 255)
+
+        # Front projection
+        px_f, py_f = project_front_or_back(front_ref, P, False, scale_head_x, scale_body_x)
+        front_col = sample_bilinear(front_ref, px_f, py_f)
+
+        # If 3-view sheet is available (Haruto), blend Front + Side + Back cleanly by surface normal!
+        if side_ref is not None and back_ref is not None:
+            px_b, py_b = project_front_or_back(back_ref, P, True, scale_back_x, scale_back_x)
+            back_col = sample_bilinear(back_ref, px_b, py_b)
+
+            signed_fwd = (P - center_3d[None, :]) @ face_vec
+            px_s = side_ref["img_cx"] - signed_fwd * iso_side
+            py_s = z_to_ref_y(side_ref, P[:, 2])
+            side_col = sample_bilinear(side_ref, px_s, py_s)
+
+            wf = np.maximum(0.0, dot_f + 0.16) ** 1.55
+            wb = np.maximum(0.0, -dot_f + 0.16) ** 1.55
+            ws = np.maximum(0.0, dot_s - 0.14) ** 1.85
+            if part == "skin_head":
+                ws = np.where(dot_f > 0.25, ws * 0.45, ws)
+            # Outer A-pose sleeves don't overlap the vertical arm silhouette in side view
+            lat_abs = np.abs((P - center_3d[None, :]) @ right_vec)
+            ws = np.where(lat_abs > mesh_torso_hw * 1.15, ws * 0.18, ws)
+
+            w_sum = np.maximum(1e-6, wf + wb + ws)
+            blended = (wf[:, None] * front_col + wb[:, None] * back_col + ws[:, None] * side_col) / w_sum[:, None]
+            return np.clip(blended, 0, 255)
+
+        # Single-front reference: normal-weighted blend from front photo to local material patch infill
+        w_front = np.clip((dot_f + 0.08) / 0.42, 0.0, 1.0)
+        w_front = w_front * w_front * (3.0 - 2.0 * w_front)
+
+        if part in ("skin_head", "skin_hand", "skin_foot"):
+            back_col = front_ref["skin_base"][None, :] + tile_detail(front_ref["skin_detail"], px_f + 17.0, py_f) * 0.85
             back_col *= np.clip(0.86 + 0.14 * Nn[:, 2], 0.72, 1.04)[:, None]
-        elif part == "cardigan" or part == "cardigan_trim":
-            # Pull vertical tonal variation from front + knit texture patch so back knit matches front sweater warmth
-            seam_x = np.clip(px, ref["img_cx"] - ref["ref_torso_hw"] * 0.65, ref["img_cx"] + ref["ref_torso_hw"] * 0.65)
-            back_col = sample_bilinear(seam_x, py) * 0.45 + ref["card_base"][None, :] * 0.55
-            back_col += tile_detail(ref["card_detail"], px * 1.1 + 30.0, py * 1.1) * 1.05
-            if part == "cardigan_trim":
-                back_col *= 0.88
+        elif part in ("garment", "garment_trim"):
+            seam_x = np.clip(px_f, front_ref["img_cx"] - front_ref["ref_torso_hw"] * 0.65, front_ref["img_cx"] + front_ref["ref_torso_hw"] * 0.65)
+            back_col = sample_bilinear(front_ref, seam_x, py_f) * 0.45 + front_ref["outer_base"][None, :] * 0.55
+            back_col += tile_detail(front_ref["outer_detail"], px_f * 1.1 + 30.0, py_f * 1.1)
+            if part == "garment_trim":
+                back_col *= 0.86
         elif part == "trousers":
-            seam_x = np.clip(px, ref["img_cx"] - ref["ref_torso_hw"] * 0.6, ref["img_cx"] + ref["ref_torso_hw"] * 0.6)
-            back_col = sample_bilinear(seam_x, py) * 0.40 + ref["tr_base"][None, :] * 0.60
-            back_col += tile_detail(ref["tr_detail"], px * 1.1 + 25.0, py * 1.1)
-        elif part == "shirt":
-            back_col = ref["shirt_base"][None, :] + tile_detail(ref["shirt_detail"], px, py)
+            seam_x = np.clip(px_f, front_ref["img_cx"] - front_ref["ref_torso_hw"] * 0.6, front_ref["img_cx"] + front_ref["ref_torso_hw"] * 0.6)
+            back_col = sample_bilinear(front_ref, seam_x, py_f) * 0.40 + front_ref["tr_base"][None, :] * 0.60
+            back_col += tile_detail(front_ref["tr_detail"], px_f * 1.1 + 25.0, py_f * 1.1)
+        elif part in ("shirt", "dress"):
+            seam_x = np.clip(px_f, front_ref["img_cx"] - front_ref["ref_torso_hw"] * 0.58, front_ref["img_cx"] + front_ref["ref_torso_hw"] * 0.58)
+            back_col = sample_bilinear(front_ref, seam_x, py_f) * 0.42 + front_ref["shirt_base"][None, :] * 0.58
+            back_col += tile_detail(front_ref["shirt_detail"], px_f + 19.0, py_f)
+        elif part == "collar":
+            back_col = np.array([56.0, 74.0, 110.0], dtype=np.float32)[None, :] + tile_detail(front_ref["shirt_detail"], px_f, py_f) * 0.6
         elif part == "socks":
-            back_col = ref["card_base"][None, :] * 1.08 + tile_detail(ref["card_detail"], px, py) * 0.4
-        elif part == "slippers":
-            back_col = ref["sl_base"][None, :] + tile_detail(ref["sl_detail"], px, py)
+            back_col = front_ref["outer_base"][None, :] * 1.08 + tile_detail(front_ref["outer_detail"], px_f, py_f) * 0.4
+        elif part == "footwear":
+            back_col = front_ref["sl_base"][None, :] + tile_detail(front_ref["sl_detail"], px_f, py_f)
+        elif part == "backpack":
+            back_col = np.array([28.0, 30.0, 34.0], dtype=np.float32)[None, :] + tile_detail(front_ref["outer_detail"], px_f, py_f) * 0.4
         else:
             back_col = front_col
 
@@ -1471,7 +2719,6 @@ def bake_reference_atlas_1024(
         mesh.calc_loop_triangles()
         uv_data = mesh.uv_layers["UVMap"].data
         verts_m = mesh.vertices
-        vnorms_m = mesh.vertex_normals
         mw = obj.matrix_world
         rot_mw = mw.to_3x3()
 
@@ -1481,20 +2728,29 @@ def bake_reference_atlas_1024(
 
             if obj.name == f"{character}_Body":
                 part = "eye" if lt.material_index == 1 else "skin_head"
-            elif obj.name == f"{character}_Cardigan":
-                part = "button" if lt.material_index == 2 else ("cardigan_trim" if lt.material_index == 1 else "cardigan")
+            elif obj.name in (f"{character}_Cardigan", f"{character}_Coat"):
+                part = "button" if lt.material_index == 2 else ("garment_trim" if lt.material_index == 1 else "garment")
+            elif obj.name == f"{character}_Hoodie":
+                part = "garment"
+            elif obj.name == f"{character}_Backpack":
+                part = "backpack"
             elif obj.name == f"{character}_Trousers":
                 part = "trousers"
             elif obj.name == f"{character}_Shirt":
-                part = "shirt"
+                if cid == "emi":
+                    part = "badge" if lt.material_index == 2 else ("collar" if lt.material_index == 1 else "shirt")
+                else:
+                    part = "shirt"
+            elif obj.name == f"{character}_Dress":
+                part = "dress"
             elif obj.name == f"{character}_Socks":
                 part = "socks"
-            elif obj.name == f"{character}_Slippers":
-                part = "slippers"
+            elif obj.name in (f"{character}_Slippers", f"{character}_Shoes"):
+                part = "footwear"
             elif obj.name == f"{character}_Hair":
                 part = "haircap"
             else:
-                part = "cardigan"
+                part = "garment"
 
             u_tri = np.array([uv_data[li].uv[0] for li in lt.loops], dtype=np.float32)
             v_tri = np.array([uv_data[li].uv[1] for li in lt.loops], dtype=np.float32)
@@ -1525,13 +2781,15 @@ def bake_reference_atlas_1024(
 
             ww0, ww1, ww2 = w0[inside], w1[inside], w2[inside]
             p_cos = np.array([mw @ verts_m[vi].co for vi in lt.vertices], dtype=np.float32)
-            n_cos = np.array([(rot_mw @ vnorms_m[vi].vector).normalized() for vi in lt.vertices], dtype=np.float32)
+            n_cos = np.array([(rot_mw @ verts_m[vi].normal).normalized() for vi in lt.vertices], dtype=np.float32)
             P = ww0[:, None] * p_cos[0] + ww1[:, None] * p_cos[1] + ww2[:, None] * p_cos[2]
             N = ww0[:, None] * n_cos[0] + ww1[:, None] * n_cos[1] + ww2[:, None] * n_cos[2]
 
             if part == "skin_head":
-                # Tag forearm/hand vertices cleanly if below neck
-                if float(P[:, 2].mean()) < neck_z - 0.03:
+                z_mean = float(P[:, 2].mean())
+                if z_mean < crotch_z * 0.55:
+                    part_tri = "skin_foot"
+                elif z_mean < neck_z - 0.03:
                     part_tri = "skin_hand"
                 else:
                     part_tri = "skin_head"
@@ -1564,8 +2822,8 @@ def bake_reference_atlas_1024(
     atlas[:, :, :3] = np.clip(rgb_f, 0, 255).astype(np.uint8)
     atlas[valid_dil, 3] = 255
 
-    # 5. Draw silver-grey combed hair strand alpha cutout strip inside [0.01, 0.99] x [0.82, 0.99]
-    _draw_hair_strip_in_atlas(atlas, ref["hair_base"], hair_cards_tile)
+    # 5. Paint character-matched combed hair strand alpha cutout strip inside [0.01, 0.99] x [0.82, 0.99]
+    _draw_hair_strip_in_atlas(atlas, hair_rgb, hair_cards_tile)
 
     preview_dir.mkdir(parents=True, exist_ok=True)
     atlas_path = preview_dir / f"{character}_atlas_1024.png"
@@ -1608,7 +2866,6 @@ def bake_reference_atlas_1024(
         if obj.name == f"{character}_Glasses":
             continue
         elif obj.name == f"{character}_Body":
-            # Remap slot 0 -> skin, slot 1 -> eye
             saved_idx = [p.material_index for p in obj.data.polygons]
             obj.data.materials.clear()
             obj.data.materials.append(mat_skin_a)
@@ -1622,7 +2879,7 @@ def bake_reference_atlas_1024(
             obj.data.materials.append(mat_hair_cards_a)
             for p, idx in zip(obj.data.polygons, saved_idx):
                 p.material_index = 1 if idx == 1 else 0
-        elif obj.name == f"{character}_Slippers":
+        elif obj.name in (f"{character}_Slippers", f"{character}_Shoes"):
             obj.data.materials.clear()
             obj.data.materials.append(mat_slipper_a)
             for p in obj.data.polygons:
@@ -1766,32 +3023,30 @@ def _world_rot_to_bone_quat(
 def add_character_animations(
     arm_obj: bpy.types.Object,
     facing: Vector,
+    stoop: float = 0.025,
 ) -> list[str]:
     """Create clean looping NLA tracks: idle, walk, talk, offer_key for glTF export."""
     arm_obj.animation_data_create()
     right_vec = Vector((0.0, 0.0, 1.0)).cross(facing).normalized()
     up_vec = Vector((0.0, 0.0, 1.0))
-    # Pitch forward (bend torso/head forward toward facing) axis = right_vec? Let's verify:
-    # For facing=(0,-1,0), up=(0,0,1): up x facing = (1,0,0) = right_vec.
-    # Rotate +Z toward -Y by +theta around +X (right_vec): right_vec rotates head/torso forward!
-    # For hanging limb (-Z) swinging forward toward -Y: axis = -right_vec.
-    # For lowering left arm (+X -> -Z): +X x -Z = (1,0,0) x (0,0,-1) = +Y = -facing!
     fwd_pitch_torso = right_vec
     fwd_swing_limb = -right_vec
     lower_left_arm_axis = -facing
 
+    bpy.ops.object.select_all(action="DESELECT")
+    arm_obj.select_set(True)
     bpy.context.view_layer.objects.active = arm_obj
     bpy.ops.object.mode_set(mode="POSE")
     for pb in arm_obj.pose.bones:
         pb.rotation_mode = "QUATERNION"
 
-    # Base relaxed Sato stoop + arms lowered neatly alongside hips from Anny A-pose
+    # Character-weighted posture + arms lowered gently from Anny A-pose
     base_stoop = {
-        "spine01": [(fwd_pitch_torso, 0.025)],
-        "spine02": [(fwd_pitch_torso, 0.028)],
-        "spine03": [(fwd_pitch_torso, 0.025)],
-        "neck01": [(fwd_pitch_torso, 0.035)],
-        "head": [(fwd_pitch_torso, -0.045)],
+        "spine01": [(fwd_pitch_torso, stoop * 0.9)],
+        "spine02": [(fwd_pitch_torso, stoop * 1.0)],
+        "spine03": [(fwd_pitch_torso, stoop * 0.9)],
+        "neck01": [(fwd_pitch_torso, stoop * 1.1)],
+        "head": [(fwd_pitch_torso, -stoop * 1.5)],
     }
 
     def merge_dicts(*dicts: dict[str, list[tuple[Vector, float]]]) -> dict[str, list[tuple[Vector, float]]]:
@@ -1838,10 +3093,13 @@ def add_character_animations(
                 pb.rotation_quaternion = _world_rot_to_bone_quat(arm_obj, pb.name, bone_rots.get(pb.name, []))
                 pb.keyframe_insert(data_path="rotation_quaternion", frame=frame_count)
 
+        active_slot = getattr(arm_obj.animation_data, "action_slot", None)
         track = arm_obj.animation_data.nla_tracks.new()
         track.name = name
         strip = track.strips.new(name, 0, act)
         strip.name = name
+        if hasattr(strip, "action_slot") and active_slot is not None:
+            strip.action_slot = active_slot
         arm_obj.animation_data.action = None
 
     # 1. IDLE CLIP (4.0s @ 24fps = 96 frames)
@@ -1977,6 +3235,7 @@ def build_one(character: str, stage: str, out_dir: Path, preview_root: Path) -> 
         raise FileNotFoundError(f"Character spec not found: {spec_path}")
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
 
+    print(f"[{character} | stage={stage}] [1/5] Generating Anny parametric mesh & skeleton...")
     data = build_anny_model_and_data(spec, stage=stage)
     verts = data["verts"]
     height = float(verts[:, 2].max() - verts[:, 2].min())
@@ -1991,7 +3250,8 @@ def build_one(character: str, stage: str, out_dir: Path, preview_root: Path) -> 
         )
         mesh_objs = [body_obj]
     else:
-        mesh_objs = build_sato_wardrobe_and_hair(
+        print(f"[{character} | stage={stage}] [2/5] Building wardrobe, accessories, layered hair, and PS2 decimation...")
+        mesh_objs = build_character_wardrobe_and_hair(
             character,
             arm_obj,
             body_obj,
@@ -2000,6 +3260,7 @@ def build_one(character: str, stage: str, out_dir: Path, preview_root: Path) -> 
             preview_dir=preview_root / character,
         )
         if stage in ("textured", "final"):
+            print(f"[{character} | stage={stage}] [3/5] Baking 1024px reference atlas...")
             atlas_path = bake_reference_atlas_1024(
                 character,
                 spec,
@@ -2012,7 +3273,9 @@ def build_one(character: str, stage: str, out_dir: Path, preview_root: Path) -> 
 
     clip_names: list[str] = []
     if stage == "final":
-        clip_names = add_character_animations(arm_obj, facing)
+        print(f"[{character} | stage={stage}] [4/5] Authoring skeletal NLA animation clips...")
+        default_stoop = 0.028 if character.lower() == "sato" else float(spec.get("stoop", 0.025))
+        clip_names = add_character_animations(arm_obj, facing, stoop=default_stoop)
 
     tri_count = count_total_triangles(mesh_objs)
     print(
@@ -2020,6 +3283,7 @@ def build_one(character: str, stage: str, out_dir: Path, preview_root: Path) -> 
         f"bones={len(data['bone_labels'])} clips={clip_names} height={height:.3f}m"
     )
 
+    print(f"[{character} | stage={stage}] [5/5] Exporting GLB and rendering 4 preview PNGs...")
     out_glb = out_dir / f"{character}.glb"
     export_glb(arm_obj, mesh_objs, out_glb, with_animations=(stage == "final"))
     print(f"Exported GLB -> {out_glb} ({out_glb.stat().st_size} bytes)")
@@ -2041,9 +3305,16 @@ def build_one(character: str, stage: str, out_dir: Path, preview_root: Path) -> 
     print(f"Rendered preview PNGs (front, side, back, face) -> {preview_root / character}")
 
 
+ALL_CHARACTERS = ("sato", "haruto", "emi", "daiki", "mio")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build character GLBs and preview PNGs with Anny + bpy.")
-    parser.add_argument("--character", default="sato", help="Character spec name (e.g. sato)")
+    parser.add_argument(
+        "--character",
+        default="sato",
+        help="Character spec name (sato, haruto, emi, daiki, mio) or 'all'",
+    )
     parser.add_argument(
         "--stage",
         default="final",
@@ -2054,12 +3325,18 @@ def main() -> None:
     parser.add_argument("--preview-dir", type=Path, default=DEFAULT_PREVIEW_DIR)
     args = parser.parse_args()
 
-    build_one(
-        character=args.character,
-        stage=args.stage,
-        out_dir=args.out_dir,
-        preview_root=args.preview_dir,
-    )
+    targets = ALL_CHARACTERS if args.character.lower() == "all" else (args.character,)
+    try:
+        for char_id in targets:
+            build_one(
+                character=char_id,
+                stage=args.stage,
+                out_dir=args.out_dir,
+                preview_root=args.preview_dir,
+            )
+    except Exception:
+        traceback.print_exc()
+        sys.exit(1)
 
 
 if __name__ == "__main__":

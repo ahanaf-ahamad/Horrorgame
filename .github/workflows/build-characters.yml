@@ -4,12 +4,17 @@ on:
   workflow_dispatch:
     inputs:
       character:
-        description: "Character spec name (in tools/characters/specs/)"
+        description: "Character spec to build ('sato' first, or 'all' for Sato + Haruto, Emi, Daiki, Mio)"
         required: true
         default: "sato"
         type: choice
         options:
           - sato
+          - all
+          - haruto
+          - emi
+          - daiki
+          - mio
       stage:
         description: "Pipeline stage"
         required: true
@@ -21,6 +26,14 @@ on:
           - clothes
           - textured
           - final
+      commit_glbs:
+        description: "Commit built .glb models straight into public/assets/models/characters/"
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
 
 jobs:
   build-characters:
@@ -55,7 +68,7 @@ jobs:
           path: |
             ~/.cache/pip
             ~/.cache/anny
-          key: ${{ runner.os }}-py313-anny-bpy-${{ hashFiles('tools/characters/build_character.py') }}
+          key: ${{ runner.os }}-py313-anny-bpy-${{ hashFiles('tools/characters/**') }}
           restore-keys: |
             ${{ runner.os }}-py313-anny-bpy-
 
@@ -65,7 +78,7 @@ jobs:
           pip install torch --index-url https://download.pytorch.org/whl/cpu
           pip install anny numpy Pillow opencv-python-headless bpy==5.3.1
 
-      - name: Build character GLB and preview renders
+      - name: Build character GLB(s) and preview renders
         run: |
           python tools/characters/build_character.py \
             --character "${{ inputs.character }}" \
@@ -76,7 +89,20 @@ jobs:
       - name: Verify outputs exist
         run: |
           ls -lh public/assets/models/characters/
-          ls -lh "tools/characters/previews/${{ inputs.character }}/"
+          ls -lh tools/characters/previews/
+
+      - name: Commit generated GLB models to repository
+        if: ${{ inputs.commit_glbs && inputs.stage == 'final' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/assets/models/characters/*.glb
+          if git diff --cached --quiet; then
+            echo "No GLB changes to commit."
+          else
+            git commit -m "Build character GLB(s): ${{ inputs.character }}"
+            git push
+          fi
 
       - name: Upload GLB and preview PNG artifacts
         uses: actions/upload-artifact@v4

@@ -1,0 +1,46 @@
+{
+  "id": "mio",
+  "name": "Mio",
+  "role": "Room 202 Apparition",
+  "sex": "female",
+  "age": 24,
+  "ancestry": "japanese",
+  "height_cm": 158,
+  "weight_kg": 42,
+  "proportions": {
+    "gender": 1.0,
+    "age": 0.36,
+    "muscle": 0.10,
+    "weight": 0.14,
+    "height": 0.28,
+    "proportions": 0.44,
+    "asian": 0.94,
+    "caucasian": 0.06,
+    "african": 0.0
+  },
+  "local_changes": {
+    "head-age-incr": 0.12,
+    "l-eye-epicanthus-out": 0.26,
+    "r-eye-epicanthus-out": 0.26,
+    "l-eye-bag-incr": 0.65,
+    "r-eye-bag-incr": 0.65,
+    "l-cheek-bones-incr": 0.34,
+    "r-cheek-bones-incr": 0.34,
+    "l-cheek-inner-incr": -0.35,
+    "r-cheek-inner-incr": -0.35,
+    "chin-width-incr": -0.20,
+    "chin-jaw-drop-incr": 0.18,
+    "neck-scale-vert-incr": 0.10
+  },
+  "stoop": 0.075,
+  "hair_rgb": [18, 20, 24],
+  "iris_rgb": [18, 20, 22],
+  "clothing": {
+    "dress": "soiled tattered off-white sleeveless slip dress with ragged jagged hem",
+    "footwear": "barefoot",
+    "hair": "long wet stringy black hair draping over shoulders and chest sides"
+  },
+  "references": {
+    "front": "public/assets/aistudio/1798703416749_7f203cee.jpg"
+  }
+}
