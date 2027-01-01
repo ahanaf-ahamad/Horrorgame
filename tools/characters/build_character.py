@@ -979,7 +979,8 @@ def build_sato_wardrobe_and_hair(
         collar_obj.select_set(True)
         bpy.context.view_layer.objects.active = collar_obj
         bpy.ops.object.modifier_apply(modifier=sw.name)
-        collar_obj.vertex_groups.remove(vg_stand)
+        if "CollarStand" in collar_obj.vertex_groups:
+            collar_obj.vertex_groups.remove(collar_obj.vertex_groups["CollarStand"])
 
     # Weight-transfer collar directly from the neck skin vertices before deleting temp target
     transfer_weights_kdtree(collar_obj, arm_obj, kd, data)
