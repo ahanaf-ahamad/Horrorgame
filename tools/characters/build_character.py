@@ -30,13 +30,13 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(line_buffering=True)
 
-import bmesh
 import bpy
+import bmesh
+from mathutils import Matrix, Quaternion, Vector
+from mathutils.kdtree import KDTree
 import cv2
 import numpy as np
 import torch
-from mathutils import Matrix, Quaternion, Vector
-from mathutils.kdtree import KDTree
 from PIL import Image, ImageDraw
 
 import anny
