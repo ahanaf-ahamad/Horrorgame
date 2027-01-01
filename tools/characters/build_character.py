@@ -928,28 +928,55 @@ def build_sato_wardrobe_and_hair(
     f_head_eyes = masks["head"] | f_eye_visible
     f_arm = np.any(is_arm_vert[faces], axis=1) & (~f_hand)
 
-    # Extract temporary neck-skin mesh target BEFORE deleting torso so collar shrinkwraps & weight-transfers accurately
-    f_neck_target = (
-        (f_cent[:, 2] >= neck_base_z - 0.025)
-        & (f_cent[:, 2] <= neck_z + 0.055)
-        & (~f_arm)
-        & (~f_hidden_head)
-    )
-    neck_pts = verts[np.unique(faces[f_neck_target])]
-    neck_mid_pts = neck_pts[(neck_pts[:, 2] >= neck_base_z) & (neck_pts[:, 2] <= neck_base_z + 0.036)]
-    if len(neck_mid_pts) < 8:
-        neck_mid_pts = neck_pts
-    neck_c_xy = neck_mid_pts[:, :2].mean(axis=0)
-    col_cx, col_cy = float(neck_c_xy[0]), float(neck_c_xy[1])
-    rel_neck_xy = neck_mid_pts[:, :2] - neck_c_xy[None, :]
-    nr_right = float(np.percentile(np.abs(rel_neck_xy @ np.array([right_dir.x, right_dir.y])), 92))
-    nr_fwd = float(np.percentile(np.abs(rel_neck_xy @ np.array([fwd_dir.x, fwd_dir.y])), 92))
-    nr_right = max(0.044, min(0.068, nr_right))
-    nr_fwd = max(0.044, min(0.068, nr_fwd))
+    # Measure exact chin height & torso width directly from Anny mesh (never guess from bones!)
+    head_verts_ref = verts[np.unique(faces[masks["head"]])]
+    head_pos_ref = bhead("head")
+    el_ref = verts[np.unique(faces[masks["eye_front.L"]])].mean(axis=0) if np.any(masks["eye_front.L"]) else np.array([eye_l.x, eye_l.y, eye_l.z])
+    er_ref = verts[np.unique(faces[masks["eye_front.R"]])].mean(axis=0) if np.any(masks["eye_front.R"]) else np.array([eye_r.x, eye_r.y, eye_r.z])
+    eye_z_ref = float(0.5 * (el_ref[2] + er_ref[2]))
+    h_rel = head_verts_ref - np.array([head_pos_ref.x, head_pos_ref.y, 0.0], dtype=np.float32)[None, :]
+    h_fwd = h_rel @ np.array([fwd_dir.x, fwd_dir.y, 0.0], dtype=np.float32)
+    h_lat = np.abs(h_rel @ np.array([right_dir.x, right_dir.y, 0.0], dtype=np.float32))
+    chin_cand = head_verts_ref[(h_lat < 0.032) & (h_fwd > 0.025) & (head_verts_ref[:, 2] < eye_z_ref - 0.045)]
+    chin_z = float(np.percentile(chin_cand[:, 2], 5)) if len(chin_cand) >= 4 else float(bhead("neck02").z + 0.012)
 
-    neck_target_obj = _extract_closed_garment(
-        f"{name}_NeckTargetTemp", body_obj, f_neck_target, 0.001, make_pbr_material("_TmpNeck", (0.5, 0.5, 0.5, 1.0)), smooth_iters=1, cap_holes=False
-    )
+    torso_bones = {
+        i for i, lbl in enumerate(bone_labels)
+        if any(k in lbl for k in ("spine01", "spine02", "pelvis", "root"))
+    }
+    neck_bones = {
+        i for i, lbl in enumerate(bone_labels)
+        if any(k in lbl for k in ("neck01", "neck02", "spine04", "clavicle"))
+    }
+    wrist_l_bones = {
+        i for i, lbl in enumerate(bone_labels)
+        if ("lowerarm02.L" in lbl or "wrist.L" in lbl)
+    }
+    wrist_r_bones = {
+        i for i, lbl in enumerate(bone_labels)
+        if ("lowerarm02.R" in lbl or "wrist.R" in lbl)
+    }
+
+    def bone_weight_sum(co: Vector, bset: set[int]) -> float:
+        _c, bvi, _d = kd.find(co)
+        s = 0.0
+        for k in range(data["v_bone_idx"].shape[1]):
+            bi = int(data["v_bone_idx"][bvi, k])
+            if bi in bset:
+                s += float(data["v_bone_w"][bvi, k])
+        return s
+
+    # Measure true torso half-width at hip/hem height using bone weights strictly (never arms!)
+    torso_hip_lat = []
+    for vi in range(len(verts)):
+        if verts[vi, 2] < hip_hem_z - 0.03 or verts[vi, 2] > hip_hem_z + 0.06:
+            continue
+        top_bi = int(data["v_bone_idx"][vi, 0])
+        if top_bi in torso_bones and float(data["v_bone_w"][vi, 0]) > 0.45:
+            lat_v = abs((Vector((float(verts[vi, 0]), float(verts[vi, 1]), 0.0)) - Vector((spine_center.x, spine_center.y, 0.0))).dot(right_dir))
+            torso_hip_lat.append(lat_v)
+    torso_max_r = float(np.percentile(torso_hip_lat, 98)) if torso_hip_lat else 0.165
+    print(f"  [{name}] chin_z={chin_z:.4f}m neck_base_z={neck_base_z:.4f}m torso_max_r={torso_max_r:.4f}m")
 
     # Materials matching Sato turnaround palette cleanly before atlas bake
     mat_skin = make_pbr_material(f"{name}_SkinClay", (0.64, 0.49, 0.40, 1.0), roughness=0.62)
@@ -957,7 +984,6 @@ def build_sato_wardrobe_and_hair(
     mat_shirt = make_pbr_material(f"{name}_ShirtMat", (0.37, 0.35, 0.27, 1.0), roughness=0.84)
     mat_cardigan = make_pbr_material(f"{name}_CardiganMat", (0.49, 0.44, 0.34, 1.0), roughness=0.92)
     mat_cardigan_trim = make_pbr_material(f"{name}_CardiganTrim", (0.36, 0.31, 0.23, 1.0), roughness=0.94)
-    mat_button = make_pbr_material(f"{name}_ButtonMat", (0.09, 0.07, 0.05, 1.0), roughness=0.35)
     mat_trousers = make_pbr_material(f"{name}_TrouserMat", (0.18, 0.14, 0.11, 1.0), roughness=0.82)
     mat_sock = make_pbr_material(f"{name}_SockMat", (0.58, 0.54, 0.44, 1.0), roughness=0.90)
     mat_slipper = make_pbr_material(f"{name}_SlipperMat", (0.24, 0.15, 0.10, 1.0), roughness=0.72)
@@ -978,102 +1004,88 @@ def build_sato_wardrobe_and_hair(
 
     created_objs: list[bpy.types.Object] = []
 
-    # --- 1. CLOSED OLIVE-BEIGE DRESS SHIRT (offset +6mm outside skin) + SHRINKWRAPPED REAL COLLAR ---
+    # --- 1. CLOSED OLIVE-BEIGE DRESS SHIRT (+6mm) WITH COLLAR BUILT DIRECTLY FROM SHIRT NECK EDGE LOOP ---
+    collar_cap_z = chin_z - 0.016
     f_shirt = (
         (f_cent[:, 2] >= waist_z - 0.06)
-        & (f_cent[:, 2] <= neck_base_z + 0.025)
+        & (f_cent[:, 2] <= min(neck_base_z + 0.022, collar_cap_z - 0.008))
         & (~f_arm)
         & (~f_head_eyes)
         & (~f_hidden_head)
     )
     shirt_obj = _extract_closed_garment(
-        f"{name}_Shirt", body_obj, f_shirt, 0.006, mat_shirt, smooth_iters=2, cap_holes=True
+        f"{name}_Shirt", body_obj, f_shirt, 0.006, mat_shirt, smooth_iters=2, cap_holes=False
     )
-    _decimate_non_protected(shirt_obj, 0.24)
 
-    # Real two-piece folded shirt collar anchored to actual neck centroid, shrinkwrapped onto neck_target_obj
-    bm_c = bmesh.new()
-    segs = 22
-    col_z_base = neck_base_z - 0.006
-    col_z_top = neck_base_z + 0.030
-    stand_bot, stand_top, fold_bot = [], [], []
-    for i in range(segs):
-        ang = (i / segs) * math.pi * 2.0
-        ca, sa = math.cos(ang), math.sin(ang)
-        dir_h = (right_dir * ca + fwd_dir * sa).normalized()
-        fdot = dir_h.dot(fwd_dir)
-        # Drop slightly at front collarbone V-notch; stay snug around back & sides of neck
-        drop_front = 0.020 * max(0.0, fdot) ** 1.7
-        rx_in = nr_right + 0.003
-        ry_in = nr_fwd + 0.003
-        off_xy = right_dir * (ca * rx_in) + fwd_dir * (sa * ry_in)
-        p_sb = Vector((col_cx, col_cy, col_z_base - drop_front * 0.5)) + off_xy
-        p_st = Vector((col_cx, col_cy, col_z_top - drop_front)) + off_xy
-        # Folded turnover leaf hugs closely downward & outward (only +8..11mm out, NEVER a backward shelf!)
-        flare_r = 0.0085 + 0.0035 * max(0.0, fdot)
-        off_out = right_dir * (ca * (rx_in + flare_r)) + fwd_dir * (sa * (ry_in + flare_r))
-        p_fb = Vector((col_cx, col_cy, p_st.z - (0.026 + 0.009 * max(0.0, fdot)))) + off_out
-        stand_bot.append(bm_c.verts.new(p_sb))
-        stand_top.append(bm_c.verts.new(p_st))
-        fold_bot.append(bm_c.verts.new(p_fb))
-
-    kept_mask = []
-    for i in range(segs):
-        j = (i + 1) % segs
-        mid_h = (stand_top[i].co + stand_top[j].co) * 0.5 - Vector((col_cx, col_cy, col_z_top))
-        mid_h.z = 0.0
-        if mid_h.length > 1e-4 and mid_h.normalized().dot(fwd_dir) > 0.78:
-            kept_mask.append(False)
+    # Extrude a low snug collar straight from the shirt's OWN neck boundary edge loop (strictly below jaw/chin!)
+    bm_sh = bmesh.new()
+    bm_sh.from_mesh(shirt_obj.data)
+    bm_sh.edges.ensure_lookup_table()
+    bm_sh.verts.ensure_lookup_table()
+    neck_boundary_edges = []
+    for e in bm_sh.edges:
+        if len(e.link_faces) != 1:
             continue
-        kept_mask.append(True)
-        bm_c.faces.new([stand_bot[i], stand_bot[j], stand_top[j], stand_top[i]])
-        bm_c.faces.new([stand_top[i], stand_top[j], fold_bot[j], fold_bot[i]])
-        bm_c.faces.new([fold_bot[i], fold_bot[j], stand_bot[j], stand_bot[i]])
+        mid = (e.verts[0].co + e.verts[1].co) * 0.5
+        if (
+            mid.z >= shoulder_z - 0.015
+            and mid.z <= collar_cap_z
+            and bone_weight_sum(mid, neck_bones) >= 0.35
+            and bone_weight_sum(mid, arm_bones) < 0.25
+        ):
+            neck_boundary_edges.append(e)
 
-    # Cap both front V-opening ends so collar is a watertight closed solid
-    for i in range(segs):
-        prev_k = kept_mask[(i - 1) % segs]
-        cur_k = kept_mask[i]
-        if cur_k and not prev_k:
-            bm_c.faces.new([stand_bot[i], fold_bot[i], stand_top[i]])
-        elif prev_k and not cur_k:
-            bm_c.faces.new([stand_bot[i], stand_top[i], fold_bot[i]])
+    collar_vert_coords: list[Vector] = []
+    if neck_boundary_edges:
+        neck_verts_loop = list({v for e in neck_boundary_edges for v in e.verts})
+        n_center = sum((v.co for v in neck_verts_loop), Vector((0.0, 0.0, 0.0))) / float(len(neck_verts_loop))
+        up_map: dict[bmesh.types.BMVert, bmesh.types.BMVert] = {}
+        out_map: dict[bmesh.types.BMVert, bmesh.types.BMVert] = {}
+        for v in neck_verts_loop:
+            rad = Vector((v.co.x - n_center.x, v.co.y - n_center.y, 0.0))
+            if rad.length > 1e-4:
+                rad.normalize()
+            else:
+                rad = fwd_dir.copy()
+            fdot = max(0.0, rad.dot(fwd_dir))
+            # Rise slightly at sides/back, stay open & low at front throat, NEVER above chin_z - 0.016
+            rise = max(0.004, min(0.016 * (1.0 - 0.55 * (fdot ** 1.4)), collar_cap_z - v.co.z))
+            p_top = Vector((v.co.x, v.co.y, min(collar_cap_z, v.co.z + rise))) + rad * 0.0025
+            p_fold = Vector((p_top.x, p_top.y, max(v.co.z - 0.005, p_top.z - 0.014))) + rad * 0.0075
+            up_map[v] = bm_sh.verts.new(p_top)
+            out_map[v] = bm_sh.verts.new(p_fold)
+            collar_vert_coords.extend([p_top, p_fold])
 
-    # Drop any unused front-notch vertices cleanly
-    orphan_c = [v for v in bm_c.verts if not v.link_faces]
-    if orphan_c:
-        bmesh.ops.delete(bm_c, geom=orphan_c, context="VERTS")
+        for e in neck_boundary_edges:
+            v0, v1 = e.verts[0], e.verts[1]
+            # Leave slight natural throat V-notch open in the very front
+            mid = (v0.co + v1.co) * 0.5
+            rad_m = Vector((mid.x - n_center.x, mid.y - n_center.y, 0.0))
+            if rad_m.length > 1e-4 and rad_m.normalized().dot(fwd_dir) > 0.85:
+                continue
+            try:
+                bm_sh.faces.new([v0, v1, up_map[v1], up_map[v0]])
+                bm_sh.faces.new([up_map[v0], up_map[v1], out_map[v1], out_map[v0]])
+            except ValueError:
+                pass
 
-    collar_obj = _build_bmesh_object(f"{name}_ShirtCollar", bm_c, [mat_shirt])
+    # Automatic hard check: collar MUST NEVER rise above chin!
+    if collar_vert_coords:
+        collar_max_z = max(p.z for p in collar_vert_coords)
+        print(f"  [{name}_ShirtCollar] verts={len(collar_vert_coords)} max_z={collar_max_z:.4f}m (chin_z={chin_z:.4f}m)")
+        if collar_max_z > chin_z - 0.005:
+            raise RuntimeError(
+                f"Build failed collar gate: {name}_ShirtCollar rose to z={collar_max_z:.4f}m "
+                f"(above chin limit {chin_z - 0.005:.4f}m)"
+            )
 
-    # Shrinkwrap ONLY inner stand-band ring strictly onto neck skin so collar hugs neck cleanly from all angles
-    vg_stand = collar_obj.vertex_groups.new(name="CollarStand")
-    stand_idxs = [v.index for v in collar_obj.data.vertices if v.co.z <= col_z_top + 0.002 and (Vector((v.co.x - col_cx, v.co.y - col_cy, 0.0)).length <= max(nr_right, nr_fwd) + 0.006)]
-    if stand_idxs:
-        vg_stand.add(stand_idxs, 1.0, "REPLACE")
-        sw = collar_obj.modifiers.new(name="ShrinkwrapNeck", type="SHRINKWRAP")
-        sw.target = neck_target_obj
-        sw.wrap_method = "NEAREST_SURFACEPOINT"
-        sw.wrap_mode = "OUTSIDE_SURFACE"
-        sw.offset = 0.0045
-        sw.vertex_group = "CollarStand"
-        bpy.ops.object.select_all(action="DESELECT")
-        collar_obj.select_set(True)
-        bpy.context.view_layer.objects.active = collar_obj
-        bpy.ops.object.modifier_apply(modifier=sw.name)
-        if "CollarStand" in collar_obj.vertex_groups:
-            collar_obj.vertex_groups.remove(collar_obj.vertex_groups["CollarStand"])
+    _clean_manifold_bmesh(bm_sh, merge_dist=0.0003)
+    _cap_boundary_loops(bm_sh, mat_index=0)
+    bm_sh.to_mesh(shirt_obj.data)
+    bm_sh.free()
+    shirt_obj.data.update()
 
-    # Weight-transfer collar directly from the neck skin vertices before deleting temp target
-    transfer_weights_kdtree(collar_obj, arm_obj, kd, data)
-    bpy.data.objects.remove(neck_target_obj, do_unlink=True)
-
-    # Join collar into shirt cleanly (both share mat_shirt index 0)
-    bpy.ops.object.select_all(action="DESELECT")
-    shirt_obj.select_set(True)
-    collar_obj.select_set(True)
-    bpy.context.view_layer.objects.active = shirt_obj
-    bpy.ops.object.join()
+    _decimate_non_protected(shirt_obj, 0.24)
     transfer_weights_kdtree(shirt_obj, arm_obj, kd, data)
     created_objs.append(shirt_obj)
 
@@ -1097,9 +1109,9 @@ def build_sato_wardrobe_and_hair(
     transfer_weights_kdtree(trouser_obj, arm_obj, kd, data)
     created_objs.append(trouser_obj)
 
-    # --- 3. CLOSED OATMEAL V-NECK CARDIGAN (+21mm torso -> 9mm outside trousers, ZERO stomach hole/melting!) ---
-    v_apex_z = chest_z - 0.055
-    v_top_z = neck_base_z + 0.014
+    # --- 3. CLOSED OATMEAL V-NECK CARDIGAN (+21mm torso, integrated bone-weighted hem & wrist cuffs!) ---
+    v_apex_z = chest_z - 0.065
+    v_top_z = min(neck_base_z + 0.012, collar_cap_z - 0.012)
     front_dir_2d = np.array([fwd_dir.x, fwd_dir.y], dtype=np.float32)
 
     in_cardigan = np.zeros(len(faces), dtype=bool)
@@ -1132,144 +1144,97 @@ def build_sato_wardrobe_and_hair(
         return 0.021 if co.z < shoulder_z + 0.02 else 0.017
 
     card_obj = _extract_closed_garment(
-        f"{name}_Cardigan", body_obj, in_cardigan, cardigan_offset, mat_cardigan, smooth_iters=3, cap_holes=True
+        f"{name}_Cardigan", body_obj, in_cardigan, cardigan_offset, mat_cardigan, smooth_iters=3, cap_holes=False
     )
-    # Append trim (slot 1) and button (slot 2) materials upfront before decimation/joining
     card_obj.data.materials.append(mat_cardigan_trim)
-    card_obj.data.materials.append(mat_button)
-    _decimate_non_protected(card_obj, 0.22)
 
-    # Helper KD-tree over the final decimated cardigan outer surface so all sculpted details sit proud (+4..5mm)
-    kd_card = KDTree(len(card_obj.data.vertices))
-    for i, v in enumerate(card_obj.data.vertices):
-        kd_card.insert(v.co, i)
-    kd_card.balance()
+    # Select ribbed hem strictly from TORSO bone weights (never arms!) and wrist cuffs strictly from WRIST bone weights!
+    bm_cd = bmesh.new()
+    bm_cd.from_mesh(card_obj.data)
+    bm_cd.edges.ensure_lookup_table()
+    bm_cd.verts.ensure_lookup_table()
+    bm_cd.normal_update()
 
-    def snap_card_front(lat_x: float, z_val: float) -> Vector:
-        probe = spine_center + right_dir * lat_x + fwd_dir * 0.42
-        probe.z = float(z_val)
-        co, _idx, _d = kd_card.find(probe)
-        return co
+    hem_seed_verts: set[bmesh.types.BMVert] = set()
+    cuff_l_seed: set[bmesh.types.BMVert] = set()
+    cuff_r_seed: set[bmesh.types.BMVert] = set()
+    for e in bm_cd.edges:
+        if len(e.link_faces) != 1:
+            continue
+        mid = (e.verts[0].co + e.verts[1].co) * 0.5
+        w_torso = bone_weight_sum(mid, torso_bones)
+        w_arm = bone_weight_sum(mid, arm_bones)
+        w_wl = bone_weight_sum(mid, wrist_l_bones)
+        w_wr = bone_weight_sum(mid, wrist_r_bones)
+        if w_torso >= 0.45 and w_arm < 0.15 and mid.z < waist_z - 0.04:
+            hem_seed_verts.update(e.verts)
+        elif w_wl >= 0.35 and (mid - wrist_l).length < 0.065:
+            cuff_l_seed.update(e.verts)
+        elif w_wr >= 0.35 and (mid - wrist_r).length < 0.065:
+            cuff_r_seed.update(e.verts)
 
-    def add_strip_quads(bm_tgt: bmesh.types.BMesh, pts_center: list[Vector], half_w: float, thick: float, side_axis: Vector, out_axis: Vector) -> None:
-        rings_s = []
-        for p in pts_center:
-            p0 = p - side_axis * half_w
-            p1 = p + side_axis * half_w
-            p2 = p1 + out_axis * thick
-            p3 = p0 + out_axis * thick
-            rings_s.append([bm_tgt.verts.new(p0), bm_tgt.verts.new(p1), bm_tgt.verts.new(p2), bm_tgt.verts.new(p3)])
-        for i in range(len(rings_s) - 1):
-            r0, r1 = rings_s[i], rings_s[i + 1]
-            for k in range(4):
-                nk = (k + 1) % 4
-                bm_tgt.faces.new([r0[k], r0[nk], r1[nk], r1[k]])
-        bm_tgt.faces.new([rings_s[0][3], rings_s[0][2], rings_s[0][1], rings_s[0][0]])
-        bm_tgt.faces.new([rings_s[-1][0], rings_s[-1][1], rings_s[-1][2], rings_s[-1][3]])
+    # Grow hem & cuff bands 2 edge-rings directly ON the cardigan mesh (impossible to bridge torso->arms!)
+    def grow_band(seed: set[bmesh.types.BMVert], hops: int = 2) -> set[bmesh.types.BMVert]:
+        cur = set(seed)
+        for _ in range(hops):
+            nxt = set(cur)
+            for v in cur:
+                for e in v.link_edges:
+                    nxt.add(e.other_vert(v))
+            cur = nxt
+        return cur
 
-    # Sculpted real vertical button placket + left/right V-neck collar bands + 2 welt pockets
-    bm_trim = bmesh.new()
-    placket_pts = [snap_card_front(0.0, float(z)) + fwd_dir * 0.0015 for z in np.linspace(hip_hem_z + 0.004, v_apex_z + 0.004, 7)]
-    add_strip_quads(bm_trim, placket_pts, half_w=0.015, thick=0.007, side_axis=right_dir, out_axis=fwd_dir)
+    hem_band = {v for v in grow_band(hem_seed_verts, 2) if bone_weight_sum(v.co, torso_bones) >= 0.40 and bone_weight_sum(v.co, arm_bones) < 0.20}
+    cuff_l_band = {v for v in grow_band(cuff_l_seed, 2) if (v.co - wrist_l).length < 0.095}
+    cuff_r_band = {v for v in grow_band(cuff_r_seed, 2) if (v.co - wrist_r).length < 0.095}
 
-    for sgn in (-1.0, 1.0):
-        v_pts = []
-        for t in np.linspace(0.0, 1.0, 6):
-            zv = v_apex_z + t * (v_top_z - v_apex_z)
-            lx = sgn * (0.010 + t * 0.068)
-            v_pts.append(snap_card_front(lx, float(zv)) + fwd_dir * 0.0015)
-        add_strip_quads(bm_trim, v_pts, half_w=0.012, thick=0.0065, side_axis=right_dir, out_axis=fwd_dir)
+    for v in hem_band:
+        if v.normal.length > 1e-5:
+            v.co += v.normal.normalized() * 0.004
+    for v in cuff_l_band | cuff_r_band:
+        if v.normal.length > 1e-5:
+            v.co += v.normal.normalized() * 0.0035
 
-    # 2 proud welt pockets on lower front cardigan hips
-    pocket_z = hip_hem_z + 0.095
-    for side_x in (-0.092, 0.092):
-        co_p = snap_card_front(side_x, pocket_z) + fwd_dir * 0.0025
-        rot_p = Matrix.Rotation(-side_x * 1.2, 4, "Z") @ fwd_dir.to_track_quat("Y", "Z").to_matrix().to_4x4()
-        xf_p = Matrix.Translation(co_p) @ rot_p @ Matrix.Diagonal((0.068, 0.010, 0.016, 1.0))
-        bmesh.ops.create_cube(bm_trim, size=1.0, matrix=xf_p)
+    trim_verts_all = hem_band | cuff_l_band | cuff_r_band
+    for f in bm_cd.faces:
+        if all(v in trim_verts_all for v in f.verts):
+            f.material_index = 1
 
-    # Sculpted real stepped-out ribbed waistband hem looping cleanly around hips
-    n_hem = 20
-    hem_ring_in, hem_ring_out, hem_top_out, hem_top_in = [], [], [], []
-    hem_pts_base = []
-    for i in range(n_hem):
-        ang = (i / n_hem) * math.pi * 2.0
-        dir_h = (right_dir * math.cos(ang) + fwd_dir * math.sin(ang)).normalized()
-        probe_h = Vector((spine_center.x, spine_center.y, hip_hem_z + 0.022)) + dir_h * 0.42
-        co_h, _idx, _d = kd_card.find(probe_h)
-        hem_pts_base.append((co_h, dir_h))
-    for co_h, dir_h in hem_pts_base:
-        p_in = Vector((co_h.x, co_h.y, hip_hem_z)) - dir_h * 0.002
-        p_out = p_in + dir_h * 0.0085
-        hem_ring_in.append(bm_trim.verts.new(p_in))
-        hem_ring_out.append(bm_trim.verts.new(p_out))
-        hem_top_out.append(bm_trim.verts.new(p_out + Vector((0.0, 0.0, 0.044))))
-        hem_top_in.append(bm_trim.verts.new(p_in + Vector((0.0, 0.0, 0.044))))
-    for i in range(n_hem):
-        j = (i + 1) % n_hem
-        bm_trim.faces.new([hem_ring_out[i], hem_ring_out[j], hem_top_out[j], hem_top_out[i]])
-        bm_trim.faces.new([hem_top_out[i], hem_top_out[j], hem_top_in[j], hem_top_in[i]])
-        bm_trim.faces.new([hem_ring_in[j], hem_ring_in[i], hem_ring_out[i], hem_ring_out[j]])
-        bm_trim.faces.new([hem_top_in[i], hem_top_in[j], hem_ring_in[j], hem_ring_in[i]])
-
-    # Sculpted real stepped-out ribbed cuffs around both wrists
-    for w_pt, elbow_lbl in ((wrist_l, "lowerarm01.L"), (wrist_r, "lowerarm01.R")):
-        arm_axis = (w_pt - bhead(elbow_lbl)).normalized()
-        u_c = arm_axis.cross(Vector((0.0, 0.0, 1.0)))
-        if u_c.length < 1e-4:
-            u_c = Vector((0.0, 1.0, 0.0))
-        u_c.normalize()
-        v_c = arm_axis.cross(u_c).normalized()
-        n_cf = 12
-        r_bot_in, r_bot_out, r_top_out, r_top_in = [], [], [], []
-        c_center = w_pt - arm_axis * 0.022
-        for i in range(n_cf):
-            ang = (i / n_cf) * math.pi * 2.0
-            rad = (u_c * math.cos(ang) + v_c * math.sin(ang)).normalized()
-            probe_c = c_center + rad * 0.14
-            co_c, _idx, _d = kd_card.find(probe_c)
-            dist_r = max(0.036, min(0.062, (co_c - c_center).dot(rad)))
-            p_in = c_center - arm_axis * 0.024 + rad * (dist_r - 0.002)
-            p_out = p_in + rad * 0.008
-            r_bot_in.append(bm_trim.verts.new(p_in))
-            r_bot_out.append(bm_trim.verts.new(p_out))
-            r_top_out.append(bm_trim.verts.new(p_out + arm_axis * 0.048))
-            r_top_in.append(bm_trim.verts.new(p_in + arm_axis * 0.048))
-        for i in range(n_cf):
-            j = (i + 1) % n_cf
-            bm_trim.faces.new([r_bot_out[i], r_bot_out[j], r_top_out[j], r_top_out[i]])
-            bm_trim.faces.new([r_top_out[i], r_top_out[j], r_top_in[j], r_top_in[i]])
-            bm_trim.faces.new([r_bot_in[j], r_bot_in[i], r_bot_out[i], r_bot_out[j]])
-            bm_trim.faces.new([r_top_in[i], r_top_in[j], r_bot_in[j], r_bot_in[i]])
-
-    trim_obj = _build_bmesh_object(f"{name}_CardiganTrim", bm_trim, [mat_cardigan_trim])
-
-    # 5 proud horn buttons evenly spaced strictly on top of the placket (impossible to sink inside!)
-    bm_btn = bmesh.new()
-    btn_z_vals = np.linspace(v_apex_z - 0.020, hip_hem_z + 0.026, 5)
-    rot_face = fwd_dir.to_track_quat("Z", "Y").to_matrix().to_4x4()
-    for bz in btn_z_vals:
-        co_b = snap_card_front(0.0, float(bz)) + fwd_dir * 0.0115
-        xf_b = Matrix.Translation(co_b) @ rot_face
-        bmesh.ops.create_cone(
-            bm_btn,
-            cap_ends=True,
-            cap_tris=False,
-            segments=8,
-            radius1=0.0095,
-            radius2=0.0095,
-            depth=0.006,
-            matrix=xf_b,
+    # Automatic hard bounds checks: hem MUST stay within torso width; cuffs MUST stay snug on wrists!
+    hem_max_r = max(
+        (abs((Vector((v.co.x - spine_center.x, v.co.y - spine_center.y, 0.0))).dot(right_dir)) for v in hem_band),
+        default=0.0,
+    )
+    print(f"  [{name}_CardiganHem] verts={len(hem_band)} max_lat={hem_max_r:.4f}m (limit={torso_max_r + 0.045:.4f}m)")
+    if hem_max_r > torso_max_r + 0.045:
+        raise RuntimeError(
+            f"Build failed hem gate: {name}_CardiganHem extended to lat={hem_max_r:.4f}m "
+            f"(beyond torso limit {torso_max_r + 0.045:.4f}m)"
         )
-    btn_obj = _build_bmesh_object(f"{name}_Buttons", bm_btn, [mat_button])
 
-    # Join cardigan + trim (mat slot 1) + 5 buttons (mat slot 2)
-    bpy.ops.object.select_all(action="DESELECT")
-    card_obj.select_set(True)
-    trim_obj.select_set(True)
-    btn_obj.select_set(True)
-    bpy.context.view_layer.objects.active = card_obj
-    bpy.ops.object.join()
+    for label_cf, c_band, w_pt, el_lbl in (
+        ("L", cuff_l_band, wrist_l, "lowerarm01.L"),
+        ("R", cuff_r_band, wrist_r, "lowerarm01.R"),
+    ):
+        arm_ax = (w_pt - bhead(el_lbl)).normalized()
+        max_rad = 0.0
+        for v in c_band:
+            rel = v.co - w_pt
+            rad_v = (rel - arm_ax * rel.dot(arm_ax)).length
+            max_rad = max(max_rad, rad_v)
+        print(f"  [{name}_CardiganCuff.{label_cf}] verts={len(c_band)} max_rad={max_rad:.4f}m (limit=0.0680m)")
+        if max_rad > 0.068:
+            raise RuntimeError(
+                f"Build failed cuff gate: {name}_CardiganCuff.{label_cf} extended to rad={max_rad:.4f}m (limit 0.0680m)"
+            )
+
+    _clean_manifold_bmesh(bm_cd, merge_dist=0.0003)
+    _cap_boundary_loops(bm_cd, mat_index=0)
+    bm_cd.to_mesh(card_obj.data)
+    bm_cd.free()
+    card_obj.data.update()
+
+    _decimate_non_protected(card_obj, 0.24)
     transfer_weights_kdtree(card_obj, arm_obj, kd, data)
     created_objs.append(card_obj)
 
@@ -1311,7 +1276,7 @@ def build_sato_wardrobe_and_hair(
     er_pos = _eye_surface_anchor("eye_front.R", eye_r)
     rim_r = 0.0195
     head_verts_all = verts[np.unique(faces[masks["head"]])]
-    head_half_w = float(np.percentile(np.abs((head_verts_all - np.array([col_cx, col_cy, 0.0])) @ np.array([right_dir.x, right_dir.y, 0.0])), 94))
+    head_half_w = float(np.percentile(np.abs((head_verts_all - np.array([head_pos_ref.x, head_pos_ref.y, 0.0])) @ np.array([right_dir.x, right_dir.y, 0.0])), 94))
 
     def add_glasses_lens_and_rim(center_pos: Vector) -> None:
         n_maj = 16
@@ -1346,7 +1311,7 @@ def build_sato_wardrobe_and_hair(
         lat_sign = 1.0 if (center_pos - spine_center).dot(right_dir) >= 0 else -1.0
         arm_start = center_pos + right_dir * (lat_sign * rim_r * 1.04) + up_dir * 0.002
         temple_x = head_half_w - 0.002
-        ear_pt = Vector((col_cx, col_cy, center_pos.z + 0.004)) + right_dir * (lat_sign * temple_x) - fwd_dir * 0.002
+        ear_pt = Vector((head_pos_ref.x, head_pos_ref.y, center_pos.z + 0.004)) + right_dir * (lat_sign * temple_x) - fwd_dir * 0.002
         arm_end = ear_pt - fwd_dir * 0.025 - up_dir * 0.012
         for seg_a, seg_b in ((arm_start, ear_pt), (ear_pt, arm_end)):
             ad = seg_b - seg_a
