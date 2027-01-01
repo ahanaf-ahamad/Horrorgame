@@ -463,6 +463,15 @@ def _cap_boundary_loops(bm: bmesh.types.BMesh, mat_index: int = 0) -> int:
         if created_any:
             loops_capped += 1
 
+    # Residual pass for tiny 2-8 edge slits that a centroid fan skipped
+    bm.edges.ensure_lookup_table()
+    rem_edges = [e for e in bm.edges if len(e.link_faces) == 1]
+    if rem_edges:
+        try:
+            bmesh.ops.holes_fill(bm, edges=rem_edges, sides=8)
+        except Exception:
+            pass
+
     if len(bm.faces) > 0:
         bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
     bm.normal_update()
@@ -501,11 +510,31 @@ def _assert_no_open_edges(
     z_max: float | None = None,
     max_abs_x: float | None = None,
 ) -> None:
-    cnt = _count_open_edges(obj, z_min=z_min, z_max=z_max, max_abs_x=max_abs_x)
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    bm.edges.ensure_lookup_table()
+    mw = obj.matrix_world
+    bad_coords: list[str] = []
+    cnt = 0
+    for e in bm.edges:
+        if len(e.link_faces) == 1:
+            p0 = mw @ e.verts[0].co
+            p1 = mw @ e.verts[1].co
+            mid = (p0 + p1) * 0.5
+            if z_min is not None and mid.z < z_min:
+                continue
+            if z_max is not None and mid.z > z_max:
+                continue
+            if max_abs_x is not None and abs(mid.x) > max_abs_x:
+                continue
+            cnt += 1
+            if len(bad_coords) < 10:
+                bad_coords.append(f"({mid.x:.4f},{mid.y:.4f},{mid.z:.4f} len={(p1 - p0).length:.5f})")
+    bm.free()
     if cnt > 0:
         raise RuntimeError(
             f"Build failed geometry gate: {label} has {cnt} open boundary edge(s) "
-            f"(z=[{z_min}, {z_max}], max_abs_x={max_abs_x})"
+            f"(z=[{z_min}, {z_max}], max_abs_x={max_abs_x}) samples={bad_coords}"
         )
 
 
@@ -545,14 +574,18 @@ def _decimate_non_protected(
         dec.invert_vertex_group = False
         dec.vertex_group_factor = 1.0
 
+    # Move above Armature modifier so Blender applies collapse on clean rest geometry
+    if len(obj.modifiers) > 1:
+        bpy.ops.object.modifier_move_to_index(modifier=dec.name, index=0)
+
     bpy.ops.object.modifier_apply(modifier=dec.name)
     if vg_name in obj.vertex_groups:
         obj.vertex_groups.remove(obj.vertex_groups[vg_name])
 
-    # Clean post-decimation doubles and normals without creating spikes
+    # Merge strictly coincident verts only (avoid collapsing thin cap triangles into slits!)
     bm = bmesh.new()
     bm.from_mesh(obj.data)
-    _clean_manifold_bmesh(bm, merge_dist=0.00025)
+    _clean_manifold_bmesh(bm, merge_dist=0.00005)
     bm.to_mesh(obj.data)
     bm.free()
     obj.data.update()
